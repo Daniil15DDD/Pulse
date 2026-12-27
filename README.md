@@ -6,7 +6,7 @@ A personal dashboard for your own Oura Ring data. It runs on your computer, need
 
 All pictures show made-up sample data.
 
-<p align="center"><img src=".github/status.svg" alt="Status card: how finished Pulse is, my own scores, what works well, what could be better and what is next" width="100%"></p>
+<p align="center"><img src=".github/status.svg" alt="Status card: how finished Pulse is, how happy I am with it and what is next" width="100%"></p>
 
 ## What it does
 
