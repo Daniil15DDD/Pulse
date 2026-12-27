@@ -108,7 +108,8 @@ const WIDGETS = {
   ranges: {name: 'Heart rate ranges', size: 'm', tint: 'heart', icon: 'heart', go: 'heart', note: 'Last 24 hours', body: d => { const sets = [['Under 60', 0, 60, '--sleep'], ['60 to 99', 60, 100, '--ready'], ['100 to 139', 100, 140, '--heart'], ['140 and up', 140, 999, '--s4']], tot = sets.map(() => 0);
     d.hr.forEach((r, i) => { const next = d.hr[i + 1], s = next ? Math.min(600, next[0] - r[0]) : 60; tot[sets.findIndex(([, a, b]) => r[1] >= a && r[1] < b)] += s; }); const all = tot.reduce((x, y) => x + y, 0); if (!all) return el('p', {class: 'empty'}, 'No heart rate in the last 24 hours.');
     const top = Math.max(...tot); return el('div', {class: 'lanes'}, sets.map(([n, , , c], i) => [el('span', {}, n), el('div', {}, el('i', {style: `width:${tot[i] / top * 100}%;background:var(${c});animation-delay:${i * 80}ms`})), el('b', {}, dur(tot[i]))])); }},
-  coach: {name: 'Assistant', size: 'w', tint: 'ready', icon: 'coach', go: 'coach', body: d => coachTile(d)},
+  explore: {name: 'Explore', size: 'w bare', tint: 'ready', icon: 'eye', body: d => exploreTile(d)},
+  coach: {name: 'Assistant', size: 'w cover', tint: 'ready', icon: 'coach', go: 'coach', body: d => coachTile(d)},
   calendar: {name: 'Calendar', size: 'w cal2', tint: 'sleep', icon: 'today', note: 'Red to green, against your own median', body: d => calendar(d)},
   spo2: {name: 'Blood oxygen', size: 's', tint: 'air', icon: 'drop', go: 'body', body: d => usualBand(d, 'spo2', v => v.toFixed(1) + '%')},
   breath: {name: 'Breathing rate', size: 's', tint: 'air', icon: 'wind', go: 'body', body: d => usualBand(d, 'breath', v => v.toFixed(1))},
@@ -117,7 +118,7 @@ const WIDGETS = {
   vo2: {name: 'Cardio capacity', size: 's', tint: 'active', icon: 'run', go: 'body', body: d => latest(d, 'vo2', '')},
   battery: {name: 'Ring battery', size: 's', tint: 'ready', icon: 'activity', body: () => { const b = status.battery; return b ? [gauge(b.level, b.level < 25 ? '--warn' : '--ready'), el('small', {}, `At ${clock(b.ts * 1e3)}`)] : el('p', {class: 'empty'}, 'No battery level yet.'); }},
 };
-const START = ['coach', 'dial', 'sleep', 'ready', 'active', 'hrv', 'steps', 'streak', 'stress', 'temp', 'week', 'nights', 'bedtime', 'records', 'workout', 'ranges', 'calendar'];
+const START = ['coach', 'dial', 'sleep', 'ready', 'active', 'hrv', 'steps', 'streak', 'stress', 'temp', 'explore', 'week', 'nights', 'bedtime', 'records', 'workout', 'ranges', 'calendar'];
 /* Newest day that has this number, so the tile is never blank before the ring uploads */
 const newest = (d, k) => { for (let i = d.rows.length - 1; i >= Math.max(0, d.rows.length - 14); i--) if (d.rows[i][k] != null) return d.rows[i]; return null; };
 const stale = r => r && r.day !== today() ? el('small', {}, dayName(r.day)) : null;
@@ -140,7 +141,7 @@ function summary(d) {
   return out.join(' ');
 }
 let editing = false;
-const layout = () => { try { const l = JSON.parse(store.get('home')); if (Array.isArray(l)) { if (!store.get('v4')) { store.set('v4', '1'); if (!l.includes('coach')) l.unshift('coach'); store.set('home', JSON.stringify(l)); } return l.filter(k => WIDGETS[k]); } } catch {} return [...START]; };
+const layout = () => { try { const l = JSON.parse(store.get('home')); if (Array.isArray(l)) { if (!store.get('v4')) { store.set('v4', '1'); if (!l.includes('coach')) l.unshift('coach'); store.set('home', JSON.stringify(l)); } if (!store.get('v5')) { store.set('v5', '1'); if (!l.includes('explore')) { l.splice(Math.min(l.length, 11), 0, 'explore'); store.set('home', JSON.stringify(l)); } } return l.filter(k => WIDGETS[k]); } } catch {} return [...START]; };
 const save = grid => store.set('home', JSON.stringify([...grid.children].map(t => t.dataset.w)));
 async function homeView() {
   const end = today(), [rows, soon, hr] = await Promise.all([api(`daily?from=${addDays(end, -364)}&to=${end}`), docs('sleep,workout', addDays(end, -60), addDays(end, 1)), heart(Date.now() - DAY, Date.now())]);
@@ -190,7 +191,7 @@ async function historyView() {
       box.replaceChildren(el('div', {class: 'tablebox tall'}, el('table', {class: 'heat'}, el('thead', {}, el('tr', {}, th('day', 'Day'), all.map(([k, n]) => th(k, n)))), el('tbody', {}, el('tr', {class: 'avg'}, el('td', {}, 'Average'), all.map(([k]) => el('td', {}, av(k)))), rows.map((r, i) => el('tr', {class: 'go', style: `animation-delay:${Math.min(i, 20) * 22}ms`, onclick: () => openDay(r.day)}, el('td', {}, el('a', {href: '#day', onclick: e => { e.preventDefault(); e.stopPropagation(); openDay(r.day); }}, dayName(r.day, true))), all.map(([k]) => heatCell(k, r[k], base[k], r.day === today() && OPEN.includes(k))))))))); };
     show(); };
   await fill();
-  return [head('History', false), el('div', {class: 'tools'}, seg), el('section', {class: 'panel flush'}, box), el('p', {class: 'soft small'}, el('span', {class: 'key', style: '--c:var(--better)'}), 'Better than your own median ', el('span', {class: 'key', style: '--c:var(--worse)'}), 'Worse than your own median'), el('p', {class: 'soft small'}, 'Press a heading to sort, or a day to open it.')];
+  return [head('History', false), status.first_day ? banner('history', count(Math.round((noon(today()) - noon(status.first_day)) / DAY) + 1), 'days', `Of sleep, recovery and movement, since ${new Date(status.first_day + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})}.`) : null, el('div', {class: 'tools'}, seg), el('section', {class: 'panel flush'}, box), el('p', {class: 'soft small'}, el('span', {class: 'key', style: '--c:var(--better)'}), 'Better than your own median ', el('span', {class: 'key', style: '--c:var(--worse)'}), 'Worse than your own median'), el('p', {class: 'soft small'}, 'Press a heading to sort, or a day to open it.')];
 }
 /* Recent nights with their stages drawn as a bar */
 async function nightTable() {

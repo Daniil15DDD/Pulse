@@ -415,7 +415,7 @@ class App(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        headers.setdefault("Cache_Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
@@ -476,10 +476,11 @@ class App(BaseHTTPRequestHandler):
         files = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
         name = files.get(path, path.lstrip("/"))
         kinds = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-                 ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+                 ".woff2": "font/woff2", ".webp": "image/webp", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
         f = (WEB / name).resolve()
-        if f.parent == WEB and f.suffix in kinds and f.is_file():
-            return self.reply(f.read_bytes(), kinds[f.suffix])
+        if f.parent in (WEB, WEB / "art") and f.suffix in kinds and f.is_file():
+            keep = {"Cache_Control": "max-age=86400"} if f.suffix in (".webp", ".woff2") else {}
+            return self.reply(f.read_bytes(), kinds[f.suffix], **keep)
         self.reply({"error": "Not found"}, code=404)
 
     def export(self, q):

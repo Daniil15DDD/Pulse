@@ -11,7 +11,7 @@ All pictures show made-up sample data.
 - **Heart rate at any time.** Type a time and get the closest reading, or zoom from 30 days down to 5 minutes.
 - **Home page with widgets** you can drag, remove and add, including a 24 hour heart rate dial.
 - **Red and green against your own median.** If you usually score 90, a 70 is red. Nothing is judged against a fixed score.
-- **Assistant** that explains today's scores, recaps your week and month, and suggests what to do. It is a set of rules in `web/coach.js`, not an AI service, and sends nothing anywhere.
+- **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
 - Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
 
@@ -61,7 +61,7 @@ Keys and data are stored outside this folder. The files are not encrypted.
 
 ## Notes
 
-Pulse is a personal project. It is not made or endorsed by Oura, and it is not a medical device. Icons are [Phosphor](https://phosphoricons.com) (MIT licence, see `web/ICON-LICENSE.txt`).
+Pulse is a personal project. It is not made or endorsed by Oura, and it is not a medical device. Icons are [Phosphor](https://phosphoricons.com) (MIT licence, see `web/ICON-LICENSE.txt`). The typeface is [Geist](https://github.com/vercel/geist-font) (SIL Open Font License, see `web/FONT-LICENSE.txt`). The pictures in `web/art` were rendered for this project.
 
 ## License
 
