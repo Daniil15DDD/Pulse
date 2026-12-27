@@ -1,0 +1,21 @@
+'use strict';
+/* Ambient mode: only the picture, the time, your heart rate and today's scores. Made for a second screen. */
+async function ambient() {
+  if (document.querySelector('.ambient')) return;
+  const from = document.activeElement, view = scene('calm'), time = el('strong', {class: 'time'}), date = el('span'), nums = el('div', {class: 'nums'}), line = el('p'), face = el('div', {class: 'face'}, el('div', {}, time, date), el('div', {class: 'side'}, line, nums)), quit = el('button', {class: 'btn quit'}, icon('close', ''), 'Close'), box = el('dialog', {class: 'ambient', 'aria-label': 'Ambient mode'}, view, face, quit);
+  const timers = []; let lock = null, still = 0, reel = ['calm'], turn = 0, minute = -1, closed = false, was = false;
+  const tick = () => { const n = new Date(); time.textContent = n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s*[ap]\.?m\.?$/i, ''); date.textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); box.classList.toggle('late', n.getHours() >= 22 || n.getHours() < 6);
+    if (n.getMinutes() === minute) return; minute = n.getMinutes(); face.style.translate = `${(minute * 7 % 25) - 12}px ${(minute * 11 % 21) - 10}px`; // a small shift every minute protects OLED screens
+    if (minute % 5 === 0) view.show(reel[++turn % reel.length]); };
+  const load = async () => { try {
+    const [c, h] = await Promise.all([coachData(), heart(Date.now() - DAY, Date.now())]); if (closed) return; const t = coachToday(c), last = h.rows.at(-1), one = (k, name, live) => c.now[k] == null ? null : el('div', {}, badge(k), el('b', {}, String(c.now[k])), el('small', {}, live ? 'so far' : name)); if (last) livePic.bpm = last[1];
+    const sleep = c.now.sleep_score, ready = c.now.readiness_score; reel = [...new Set([ART[t.state], sleep != null ? 'night' + level('sleep_score', sleep, c.base.sleep_score) : null, ready != null ? 'dawn' + level('readiness_score', ready, c.base.readiness_score) : null].filter(Boolean))]; if (!load.done) { load.done = true; view.show(reel[0]); }
+    const beat = icon('body', 'beat'); if (last) beat.style.animationDuration = Math.max(.5, 60 / last[1]) + 's'; line.textContent = t.title;
+    nums.replaceChildren(...[last ? el('div', {class: 'hr'}, beat, el('b', {}, String(last[1])), el('small', {}, `bpm at ${clock(last[0] * 1e3)}`)) : null, one('sleep_score', 'Sleep'), one('readiness_score', 'Readiness'), c.now.activity_score == null ? null : el('div', {}, badge('activity_score'), el('b', {}, String(c.now.activity_score)), el('small', {}, 'Activity'))].filter(Boolean));
+  } catch (e) { line.textContent = e.message; } };
+  load.done = false; const awake = async () => { try { if (!document.hidden) lock = await navigator.wakeLock?.request('screen'); } catch {} }, wake = () => { box.classList.remove('still'); clearTimeout(still); still = setTimeout(() => { if (!quit.matches(':focus-visible')) box.classList.add('still'); }, 2600); }, full = () => { if (document.fullscreenElement) was = true; else if (was) shut(); };
+  const shut = () => { if (closed) return; closed = true; timers.forEach(clearInterval); clearTimeout(still); document.removeEventListener('visibilitychange', awake); document.removeEventListener('fullscreenchange', full); lock?.release().catch(() => {}); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); const end = () => { box.close(); box.remove(); from?.focus?.({preventScroll: true}); }; calm() ? end() : box.animate([{opacity: 1}, {opacity: 0}], {duration: 260, fill: 'forwards'}).onfinish = end; };
+  quit.addEventListener('click', shut); box.addEventListener('cancel', e => { e.preventDefault(); shut(); }); for (const k of ['pointermove', 'pointerdown', 'keydown']) box.addEventListener(k, wake);
+  tip.hide(); document.body.append(box); box.showModal(); if (!calm()) box.animate([{opacity: 0}, {opacity: 1}], {duration: 700, easing: 'ease'}); document.addEventListener('fullscreenchange', full); document.addEventListener('visibilitychange', awake);
+  document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {}); tick(); wake(); awake(); timers.push(setInterval(tick, 1000), setInterval(load, 120000)); await load();
+}

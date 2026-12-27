@@ -329,12 +329,12 @@ async function render(keep, way = 0) {
   let kids; try { kids = await VIEWS[p](); } catch (e) { kids = [head(PAGES[p] || 'Pulse'), el('div', {class: 'banner err'}, e.message)]; }
   if (n !== run) return;
   const top = scrollY, slot = el('div', {class: 'slot'}); slot.append(...[status.demo ? el('div', {class: 'banner'}, 'This is made-up sample data. Start the app without --demo to see your own.') : status.error ? el('div', {class: 'banner err'}, status.error.startsWith('Could not reach Oura') ? 'Could not reach Oura. Check your internet connection. Pulse keeps trying, and your saved data still works.' : status.error, status.error.includes('connect again') ? el('span', {}, ' ', el('a', {href: '#settings'}, 'Open Settings')) : null) : status.connected && !status.history_done && status.busy ? el('div', {class: 'banner'}, status.note + '. You can use the app while this runs.') : null].filter(Boolean));
-  main.replaceChildren(...[slot, ...kids].filter(Boolean));
+  paint(); main.replaceChildren(...[slot, ...kids].filter(Boolean));
   if (moved) { scrollTo(0, 0); if (!keep) main.focus({preventScroll: true}); }
   else { scrollTo(0, top); if (held) main.querySelector(`[data-f=${held}]:not(:disabled)`)?.focus({preventScroll: true}); }
   // New days arrive from the side you are heading to; the header stays put.
   main.classList.toggle('fresh', (moved || !!way) && !calm());
-  if ((moved || way) && !calm()) { let i = 0; for (const k of main.querySelectorAll(':scope > :not(.head,.slot,.grid,.two,.scores), .two > *, .scores > *, .tile')) !(render.morph && k.matches('.scene')) && k.animate([{opacity: 0, transform: way ? `translateX(${way * 26}px)` : 'scale(.94)', filter: way ? 'none' : 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: way ? 340 : 460, delay: way ? 0 : Math.min(i++, 14) * 32, fill: 'backwards', easing: 'cubic-bezier(.2,.85,.25,1)'}); }
+  if ((moved || way) && !calm()) { let i = 0; for (const k of main.querySelectorAll(':scope > :not(.head,.slot,.grid,.two,.scores,.sky), .two > *, .scores > *, .tile')) !(render.morph && k.matches('.scene')) && k.animate([{opacity: 0, transform: way ? `translateX(${way * 26}px)` : 'scale(.94)', filter: way ? 'none' : 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: way ? 340 : 460, delay: way ? 0 : Math.min(i++, 14) * 32, fill: 'backwards', easing: 'cubic-bezier(.2,.85,.25,1)'}); }
   if (moved) waitToSee(main);
 }
 async function poll() {
@@ -346,7 +346,9 @@ async function poll() {
   if (before.redirect && fresh && !['heart', 'settings', 'trends', 'guide', 'history', 'coach'].includes(page) && !(page === 'home' && editing) && !document.querySelector('main input:focus')) render(true);
   clearTimeout(poll.t); poll.t = setTimeout(poll, status.busy ? 4000 : 60000);
 }
-function setTheme() { if (!store.get('v3')) { store.set('v3', '1'); if (store.get('theme') !== 'light') store.set('theme', 'black'); } let t = store.get('theme') || 'black'; if (t === 'dark') t = 'black'; document.documentElement.dataset.theme = t === 'auto' ? matchMedia('(prefers-color-scheme:dark)').matches ? 'black' : 'light' : t; document.querySelector('meta[name=theme-color]').content = css('--bg'); if (page) render(true); }
+function setTheme() { if (!store.get('v3')) { store.set('v3', '1'); if (store.get('theme') !== 'light') store.set('theme', 'black'); } paint(); if (page) render(true); }
+/* The Assistant sits on a dark picture, so it is always dark */
+function paint() { let t = store.get('theme') || 'black'; if (t === 'dark') t = 'black'; if (t === 'auto') t = matchMedia('(prefers-color-scheme:dark)').matches ? 'black' : 'light'; document.documentElement.dataset.theme = page === 'coach' ? 'black' : t; document.querySelector('meta[name=theme-color]').content = css('--bg'); }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', setTheme);
 /* A picture card you press grows into the picture at the top of the page it opens */
 let pressed = null; document.addEventListener('click', e => { const c = e.target.closest('.picture'); pressed = c && !e.ctrlKey && !e.metaKey && !e.shiftKey && c.getAttribute('href') !== location.hash ? c.querySelector('.shot') : null; }, true);

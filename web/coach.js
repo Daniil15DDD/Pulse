@@ -77,7 +77,7 @@ const coachUI = {span: 'day', ask: ''};
 const vitals = (r, keys) => { const k2 = keys.filter(k => r.value(k) != null).slice(0, 4); return k2.length ? el('dl', {class: 'vitals'}, k2.map(k => { const t = OPEN.includes(k) || !r.base(k) ? 0 : versus(k, r.value(k), r.base(k)); return el('div', {}, el('dt', {}, METRIC[k].name), el('dd', {}, METRIC[k].fmt(r.value(k))), r.base(k) ? el('small', {class: Math.abs(t) < .3 ? '' : t > 0 ? 'good' : 'watch'}, apart(k, r.value(k), r.base(k)).replace(' your median', ' median').replace('Same as median', 'Same as median')) : null); })) : null; };
 async function coachView() {
   const c = await coachData(), brain = askEngine(c), body = el('div', {class: 'under'}), thread = el('div', {class: 'thread', 'aria-live': 'polite'}), words3 = el('div', {class: 'over'}), seg = segmented('Period', [['Today', 'day'], ['This week', 'week'], ['This month', 'month']], v => { if (v === coachUI.span) return; coachUI.span = v; fill(true); });
-  const top = scene('calm', words3); top.classList.add('stage'); top.append(seg);
+  const back = sky('calm'), top = el('section', {class: 'stage'}, el('div', {class: 'bar'}, seg, el('button', {class: 'btn', 'aria-label': 'Ambient mode', onclick: ambient}, icon('full', ''), 'Ambient')), words3);
   let turn = 0;
   const ask = async q => {
     const n = ++turn; tip.hide(); thread.replaceChildren(el('article', {class: 'answered'}, el('h2', {}, q), el('div', {class: 'thinking'}, el('i'), el('i'), el('i')))); starters.hidden = true;
@@ -94,7 +94,7 @@ async function coachView() {
   }));
   const fill = move => {
     seg.set(coachUI.span); const day1 = coachUI.span === 'day', r = day1 ? coachToday(c) : recap(c, coachUI.span === 'week' ? 7 : 30);
-    top.show(artOf(r, coachUI.span)); words3.replaceChildren(el('h2', {class: 'headline'}, words2(r.title, 60, 120)), el('p', {}, r.text), vitals(r, day1 ? ['total_sleep', 'hrv', 'rhr', 'efficiency'] : ['sleep_score', 'hrv', 'rhr', 'steps']) || '');
+    back.show(artOf(r, coachUI.span)); words3.replaceChildren(el('h2', {class: 'headline'}, words2(r.title, 60, 120)), el('p', {}, r.text), vitals(r, day1 ? ['total_sleep', 'hrv', 'rhr', 'efficiency'] : ['sleep_score', 'hrv', 'rhr', 'steps']) || '');
     if (move && !calm()) words3.lastChild.animate([{opacity: 0}, {opacity: 1}], {duration: 600, delay: 160, fill: 'backwards'});
     const parts = [
       r.tips.length ? el('section', {class: 'block'}, el('h2', {class: 'sub'}, day1 ? 'What I would do today' : coachUI.span === 'week' ? 'Focus for next week' : 'Focus for next month'), tipList(r.tips, coachUI.span)) : null,
@@ -105,7 +105,7 @@ async function coachView() {
     body.replaceChildren(...parts); if (move && !calm()) parts.forEach((p, i) => p.animate([{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 420, delay: i * 50, fill: 'backwards', easing: css('--spring')}));
   };
   fill(); if (coachUI.ask) { const q = coachUI.ask; coachUI.ask = ''; setTimeout(() => ask(q)); }
-  return [el('h1', {class: 'unseen'}, 'Assistant'), top, bar, starters, thread, body];
+  return [back, el('h1', {class: 'unseen'}, 'Assistant'), top, bar, starters, thread, body];
 }
 function highlights(r) {
   const card = (x, n, good) => x ? el('button', {class: `hi ${good ? 'up' : 'down'}`, onclick: () => openDay(x.day)}, el('small', {}, n), el('strong', {}, new Date(x.day + 'T12:00').toLocaleDateString([], r.days === 7 ? {weekday: 'long'} : {day: 'numeric', month: 'short'})), el('span', {}, ['sleep_score', 'readiness_score', 'activity_score'].filter(k => x[k] != null).map(k => el('span', {}, badge(k), String(x[k]))))) : null, n = r.counts, part = (a, b, i, t) => b ? el('div', {class: 'count'}, badge(i), el('div', {}, el('span', {}, t), el('div', {class: 'pips'}, r.days === 7 ? Array.from({length: b}, (_, q) => el('i', {class: q < a ? 'on' : '', style: `animation-delay:${q * 60}ms`})) : el('div', {class: 'meter', style: '--c:var(--better)'}, el('i', {style: `width:${a / b * 100}%`})))), el('b', {}, `${a}/${b}`)) : null;

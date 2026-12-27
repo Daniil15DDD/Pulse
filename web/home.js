@@ -159,7 +159,7 @@ async function homeView() {
   const button = el('button', {class: 'btn', 'aria-pressed': String(editing), onclick: () => set(!editing)});
   const set = on => { editing = on; grid.classList.toggle('editing', on); button.replaceChildren(icon(on ? 'good' : 'settings', ''), on ? 'Done' : 'Edit widgets'); button.setAttribute('aria-pressed', String(on)); shelf.hidden = !on; if (on) stock(); };
   grid.append(...layout().map(tile)); set(editing);
-  return [el('div', {class: 'head slim'}, el('h1', {}, hours < 5 ? 'Good night' : hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening'), button), layout().includes('coach') ? null : el('p', {class: 'lede'}, summary(d)), grid, shelf];
+  return [el('div', {class: 'head slim'}, el('h1', {}, hours < 5 ? 'Good night' : hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening'), el('div', {class: 'dates'}, el('button', {class: 'btn amb', 'aria-label': 'Ambient mode', onclick: ambient}, icon('full', ''), el('span', {}, 'Ambient')), button)), layout().includes('coach') ? null : el('p', {class: 'lede'}, summary(d)), grid, shelf];
 }
 /* Change the order, then let every tile travel from where it is on screen now */
 function shift(grid, act, skip) {

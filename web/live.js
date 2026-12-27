@@ -20,10 +20,12 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
 const livePic = name => {
   const img = el('img', {src: `art/${name}.webp`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
   let gl = null, on = false, raf = 0, last = 0, at = Math.random() * 40, put = null;
-  const canvas = el('canvas', {width: innerWidth < 800 ? 1100 : 1760, height: innerWidth < 800 ? 500 : 800});
+  const canvas = el('canvas');
   const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   const start = async () => {
     const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp`) : null]); if (!box.isConnected) return;
+    // Only as many pixels as this spot on the screen can show
+    canvas.width = Math.round(Math.min(a.naturalWidth, Math.max(700, box.offsetWidth, box.offsetHeight * 2.2) * Math.min(devicePixelRatio || 1, 1.5))); canvas.height = Math.round(canvas.width / 2.2);
     const g = canvas.getContext('webgl', {alpha: false, antialias: false, powerPreference: 'low-power'}); if (!g) return;
     const make = (kind, code) => { const s = g.createShader(kind); g.shaderSource(s, code); g.compileShader(s); return s; }, pr = g.createProgram();
     g.attachShader(pr, make(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}')); g.attachShader(pr, make(g.FRAGMENT_SHADER, liveCode)); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) return;

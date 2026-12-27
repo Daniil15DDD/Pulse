@@ -5,7 +5,7 @@ Run:  python app.py          (real data, http://localhost:8080)
 
 Uses only the Python standard library. Python 3.9 or newer.
 """
-import argparse, csv, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time
+import argparse, csv, hashlib, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time
 import urllib.error, urllib.parse, urllib.request, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,6 +28,14 @@ DOCS = ["sleep", "daily_sleep", "daily_readiness", "daily_activity", "daily_stre
 SYNC_EVERY = 10 * 60
 WINDOWS = os.name == "nt"
 RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PulseForOura"
+
+
+def build():
+    """A short fingerprint of this version, so a newer copy can take over from an older one."""
+    h = hashlib.sha256()
+    for f in [Path(__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
+        h.update(f.name.encode() + f.read_bytes())
+    return h.hexdigest()[:12]
 
 
 def start_command():
@@ -457,6 +465,7 @@ def own_item(d):
 class App(BaseHTTPRequestHandler):
     settings = store = oura = syncer = None
     demo = False
+    build = ""
     states = {}
     protocol_version = "HTTP/1.1"
 
@@ -509,7 +518,7 @@ class App(BaseHTTPRequestHandler):
             s = self.settings
             rings = [r for r in (s.get("rings") or {}).get("data", [])]
             person = s.get("person") or {}
-            return self.reply({"demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
+            return self.reply({"build": self.build, "demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
                                "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
                                "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
                                "ring": rings[-1] if rings else None, "redirect": REDIRECT, "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
@@ -649,9 +658,25 @@ class Server(ThreadingHTTPServer):
 def running():
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{PORT}/api/status", timeout=2) as r:
-            return "hr_count" in json.loads(r.read())
+            d = json.loads(r.read())
+            return d if "hr_count" in d else None
     except (OSError, ValueError):
+        return None
+
+
+def replace_running():
+    """Ask the copy that is running to stop, and wait until it has."""
+    ask = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/quit", b"{}", {"X-Pulse": "1"})
+    try:
+        urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=3).close()
+    except OSError:
         return False
+    for _ in range(40):
+        if not running():
+            time.sleep(0.4)
+            return True
+        time.sleep(0.25)
+    return False
 
 
 def main():
@@ -661,9 +686,11 @@ def main():
     p.add_argument("--startup", action="store_true", help="started by Windows at sign-in: stay hidden")
     a = p.parse_args()
     quiet = a.no_browser or a.startup
-    if running():
+    App.build = build()
+    other = running()
+    if other and (other.get("build") == App.build and other.get("demo") == a.demo or not replace_running()):
         # Already started, for example at sign-in: just show it.
-        print("Pulse is already running. To change versions, press Stop Pulse in its Settings first.")
+        print("Pulse is already running.")
         if not quiet:
             webbrowser.open(f"http://localhost:{PORT}")
         return

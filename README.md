@@ -14,6 +14,7 @@ All pictures show made-up sample data.
 - **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
 - **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
 - **Pictures that match your numbers.** A good night gets a bright moon, a poor one a dim red moon over rough water. They move gently, and stay still if your device asks for reduced motion.
+- **Ambient mode** for a second screen: a full screen picture with the time, your heart rate and today's scores.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
 - Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
 
@@ -28,6 +29,10 @@ python app.py --demo
 ```
 
 It opens http://localhost:8080. On a Mac, use `python3`.
+
+## Start it with a double-click
+
+On Windows, install Python from https://www.python.org, extract the zip, and open `Start Pulse.pyw`. There is no window: your browser opens by itself. To stop it, press "Stop Pulse" in Settings. On a Mac, open `start.command`.
 
 ## Connect your ring
 
@@ -51,7 +56,7 @@ With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer 
 
 ## Update
 
-Press "Stop Pulse" in Settings (or close the terminal), replace this folder with the new one, and start it again. Your keys and data stay.
+Replace this folder with the new one and start it again. The new copy stops the old one by itself. Your keys and data stay.
 
 ## Where your data is kept
 
