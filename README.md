@@ -62,3 +62,7 @@ Keys and data are stored outside this folder. The files are not encrypted.
 ## Notes
 
 Pulse is a personal project. It is not made or endorsed by Oura, and it is not a medical device. Icons are [Phosphor](https://phosphoricons.com) (MIT licence, see `web/ICON-LICENSE.txt`).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
