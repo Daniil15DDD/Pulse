@@ -12,12 +12,14 @@ All pictures show made-up sample data.
 - **Home page with widgets** you can drag, remove and add, including a 24 hour heart rate dial.
 - **Red and green against your own median.** If you usually score 90, a 70 is red. Nothing is judged against a fixed score.
 - **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
+- **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
+- **Pictures that match your numbers.** A good night gets a bright moon, a poor one a dim red moon over rough water. They move gently, and stay still if your device asks for reduced motion.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
 - Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
 
-| Assistant | Heart rate | Ideal ranges |
-| --- | --- | --- |
-| ![Assistant](docs/assistant.png) | ![Heart rate](docs/heart-rate.png) | ![Ideal ranges](docs/ideal-ranges.png) |
+| Assistant | Log | Heart rate | Ideal ranges |
+| --- | --- | --- | --- |
+| ![Assistant](docs/assistant.png) | ![Log](docs/log.png) | ![Heart rate](docs/heart-rate.png) | ![Ideal ranges](docs/ideal-ranges.png) |
 
 ## Try it with sample data
 
@@ -45,7 +47,7 @@ To give it an icon and its own window, open http://localhost:8080 in Edge or Chr
 
 ## Use it on your phone
 
-With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer and open the https address it prints. Anyone allowed into your Tailscale network can open that address and see your data.
+With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer and open the https address it prints. Anyone allowed into your Tailscale network can open that address, see your data, and add or remove tags and activities.
 
 ## Update
 

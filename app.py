@@ -5,7 +5,7 @@ Run:  python app.py          (real data, http://localhost:8080)
 
 Uses only the Python standard library. Python 3.9 or newer.
 """
-import argparse, csv, io, json, math, os, random, secrets, sqlite3, sys, threading, time
+import argparse, csv, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time
 import urllib.error, urllib.parse, urllib.request, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -137,6 +137,16 @@ class Store:
         with self.open() as db:
             q = "SELECT body FROM docs WHERE type=? AND day>=? AND day<=? ORDER BY day"
             return [json.loads(r["body"]) for r in db.execute(q, (kind, start, end))]
+
+    def put_own(self, d):
+        """An activity or tag added in Pulse. Kept apart from Oura's, so an update never touches it."""
+        with self.open() as db:
+            db.execute("DELETE FROM docs WHERE id=? AND type IN ('my_workout','my_tag')", (d["id"],))
+        self.put_docs("my_workout" if "activity" in d else "my_tag", [d])
+
+    def drop_own(self, key):
+        with self.open() as db:
+            return db.execute("DELETE FROM docs WHERE id=? AND type IN ('my_workout','my_tag')", (key,)).rowcount
 
     def hr(self, start, end):
         """Every reading for short ranges, averaged buckets for long ones."""
@@ -401,6 +411,49 @@ def daily(store, start, end):
     return [days[k] for k in sorted(days)]
 
 
+OWN = {"workout": "my_workout", "enhanced_tag": "my_tag"}
+
+
+def merged(store, kind, start, end):
+    """Oura's items plus the ones added in Pulse, in the same shape."""
+    out = store.docs(kind, start, end)
+    if kind in OWN:
+        out += store.docs(OWN[kind], start, end)
+        out.sort(key=lambda d: stamp({"timestamp": d.get("start_datetime") or d["start_time"]})
+                 if d.get("start_datetime") or d.get("start_time") else 0)
+    return out
+
+
+class Refused(ValueError):
+    """Something typed in a form is wrong. The text is shown to you."""
+
+
+def own_item(d):
+    """Check something typed in Pulse and turn it into the shape Oura uses."""
+    def text(key, most):
+        return " ".join(str(d.get(key) or "").split())[:most]
+    key = str(d.get("id") or "")
+    if not re.fullmatch(r"pulse-[0-9a-f]{16}", key):
+        key = "pulse-" + secrets.token_hex(8)
+    day, start, name = date.fromisoformat(str(d["day"])).isoformat(), int(d["start"]), text("name", 40)
+    if not name:
+        raise Refused("Give it a name")
+    if not 946684800 < start < time.time() + 600:
+        raise Refused("That time is in the future or too long ago")
+    when = lambda t: datetime.fromtimestamp(t).astimezone().isoformat()
+    if d.get("kind") == "workout":
+        minutes = int(d["minutes"])
+        if not 1 <= minutes <= 1440:
+            raise Refused("The length must be between 1 minute and 24 hours")
+        effort = d.get("effort") if d.get("effort") in ("easy", "moderate", "hard") else None
+        return {"id": key, "day": day, "activity": name, "label": name, "start_datetime": when(start), "end_datetime": when(start + minutes * 60),
+                "intensity": effort, "comment": text("note", 300), "source": "pulse"}
+    if d.get("kind") == "tag":
+        return {"id": key, "start_day": day, "start_time": when(start), "tag_type_code": "custom", "custom_name": name,
+                "comment": text("note", 300), "source": "pulse"}
+    raise Refused("Unknown kind")
+
+
 class App(BaseHTTPRequestHandler):
     settings = store = oura = syncer = None
     demo = False
@@ -464,7 +517,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
         if path == "/api/docs":
             a, b = date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()
-            return self.reply({k: self.store.docs(k, a, b) for k in q["types"].split(",") if k in DOCS})
+            return self.reply({k: merged(self.store, k, a, b) for k in q["types"].split(",") if k in DOCS})
         if path == "/api/daily":
             return self.reply(daily(self.store, date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()))
         if path == "/api/export":
@@ -492,12 +545,21 @@ class App(BaseHTTPRequestHandler):
                 for r in db.execute("SELECT * FROM hr WHERE ts>=? AND ts<=? ORDER BY ts",
                                     (int(float(q.get("from", 0))), int(float(q.get("to", 9e10))))):
                     w.writerow([datetime.fromtimestamp(r["ts"]).isoformat(sep=" "), r["bpm"], r["src"]])
+        elif q.get("what") == "log":
+            safe = lambda v: "'" + v if v[:1] in "=+-@" else v  # stops a spreadsheet from running a note as a formula
+            w.writerow(["day", "type", "name", "start", "end", "effort", "note", "added in"])
+            for kind in OWN:
+                for d in merged(self.store, kind, "2000-01-01", "2100-01-01"):
+                    w.writerow([d.get("day") or d.get("start_day"), "activity" if kind == "workout" else "tag",
+                                safe(d.get("label") or d.get("activity") or d.get("custom_name") or d.get("tag_type_code") or ""),
+                                d.get("start_datetime") or d.get("start_time") or "", d.get("end_datetime") or d.get("end_time") or "",
+                                d.get("intensity") or "", safe(d.get("comment") or ""), "Pulse" if d.get("source") == "pulse" else "Oura"])
         else:
             rows = daily(self.store, "2000-01-01", "2100-01-01")
             cols = ["day"] + sorted({k for r in rows for k in r} - {"day"})
             w.writerow(cols)
             w.writerows([[r.get(c, "") for c in cols] for r in rows])
-        name = "heart-rate.csv" if q.get("what") == "heart" else "daily.csv"
+        name = {"heart": "heart-rate.csv", "log": "activities-and-tags.csv"}.get(q.get("what"), "daily.csv")
         self.reply(out.getvalue(), "text/csv; charset=utf-8", Content_Disposition=f'attachment; filename="{name}"')
 
     def connect(self):
@@ -537,6 +599,16 @@ class App(BaseHTTPRequestHandler):
         if self.path == "/api/sync":
             self.syncer.wake.set()
             return self.reply({"ok": True})
+        if self.path in ("/api/entry", "/api/forget"):
+            try:
+                d = json.loads(body)
+                if self.path == "/api/forget":
+                    return self.reply({"ok": bool(self.store.drop_own(str(d["id"])))})
+                d = own_item(d)
+            except (ValueError, KeyError, TypeError, OverflowError, OSError, AttributeError) as e:
+                return self.reply({"error": str(e) if isinstance(e, Refused) else "Check the date, time and length"}, code=400)
+            self.store.put_own(d)
+            return self.reply(d)
         if self.path == "/api/quit" and self.local():
             self.reply({"ok": True})
             threading.Thread(target=self.server.shutdown).start()

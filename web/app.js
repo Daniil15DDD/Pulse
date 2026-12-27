@@ -23,7 +23,7 @@ async function api(path, post) {
 const docs = (types, a, b = a) => api(`docs?types=${types}&from=${a}&to=${b}`);
 const heart = (a, b) => api(`hr?from=${Math.floor(a / 1e3)}&to=${Math.ceil(b / 1e3)}`);
 
-const PAGES = {home: 'Home', coach: 'Assistant', day: 'Day view', heart: 'Heart rate', sleep: 'Sleep', readiness: 'Readiness', activity: 'Activity', body: 'Stress and body', trends: 'Trends', history: 'History', guide: 'Ideal ranges', settings: 'Settings'};
+const PAGES = {home: 'Home', coach: 'Assistant', day: 'Day view', log: 'Log', heart: 'Heart rate', sleep: 'Sleep', readiness: 'Readiness', activity: 'Activity', body: 'Stress and body', trends: 'Trends', history: 'History', guide: 'Ideal ranges', settings: 'Settings'};
 const TITLE = {'Last night': 'sleep', Body: 'body', 'Sleep score': 'spark', Details: 'list', Movement: 'move', Naps: 'bed', Score: 'readiness', 'What went': 'list', 'Day in': 'list', Workouts: 'run', 'Daytime stress': 'stress', Resilience: 'shield', 'Heart health': 'heart', Tags: 'tag', 'Oura account': 'person', 'Oura keys': 'key', Connection: 'key', 'Your data': 'down', Appearance: 'palette', 'Start with': 'today', 'About you': 'person', 'What stands out': 'eye', 'In this range': 'list', 'Heart rate': 'heart', HRV: 'wave'};
 // Fact label: icon, and the metric it is judged by
 const FACT = {HRV: ['wave', 'hrv'], 'Lowest heart rate': ['heart', 'rhr'], Breathing: ['wind', 'breath'], 'Skin temperature': ['temp', 'temp'], 'Blood oxygen': ['drop', 'spo2'], 'High stress': ['stress', 'stress'], Recovery: ['readiness', 'recovery'], 'Active calories': ['flame'], 'Total calories': ['flame'], 'Time in bed': ['bed'], Efficiency: ['sleep', 'efficiency'], 'Time to fall asleep': ['clock', 'latency'], 'Breathing disturbance': ['wind', 'breathing'], 'Suggested bedtime': ['clock'], 'Walking equivalent': ['steps'], 'High activity': ['activity'], 'Medium activity': ['activity'], 'Low activity': ['activity'], Sitting: ['clock', 'sedentary'], 'Inactivity alerts': ['watch'], 'Cardiovascular age': ['body', 'heart_age'], 'Pulse wave velocity': ['wave', 'pwv'], 'Cardio capacity (VO2 max)': ['run', 'vo2'], Average: ['minus'], Lowest: ['dn'], Highest: ['up'], Readings: ['list'], 'Before that': ['clock'], 'Heart rate readings': ['heart'], 'History from': ['today'], 'Ring software': ['settings']};
@@ -123,10 +123,13 @@ const scored = k => versusTag(k, ctx.row[k], ctx.base[k]) || '';
 const openHeart = (a, b) => { sessionView = [a, b]; location.hash = 'heart'; };
 let sessionView = null;
 
+/* While the day is still running the picture fills up with your steps */
+const stepLevel = v => { const p = (v || 0) / (ideals().steps?.lo || 8000); return p >= 1 ? '' : p >= .5 ? '-mid' : '-low'; };
 const VIEWS = {
   home: homeView,
   history: historyView,
   coach: coachView,
+  log: logView,
   async day() {
     const d = await docs('sleep,daily_sleep,daily_readiness,daily_activity,daily_stress,daily_spo2,workout,session,enhanced_tag', day);
     const next = await docs('sleep', addDays(day, 1)); await context();
@@ -136,6 +139,7 @@ const VIEWS = {
     c.onview = (x, y, done) => { const v = c.visible().map(q => q[1]); if (done) info.textContent = v.length ? `${Math.min(...v)} to ${Math.max(...v)} bpm, ${v.length} readings` : ''; };
     c.view(t0, t1);
     const score = (k, n, v, col, note) => el('a', {class: 'score', href: '#' + k, style: `--c:var(--${col})`}, el('span', {}, el('span', {}, badge(k + '_score'), n), v == null ? el('em', {}, day === today() ? 'No score yet' : 'No score') : el('strong', {}, String(v))), meter(v, `var(--${col})`), el('small', {}, v == null ? note : isOpen(k + '_score') ? `Still counting. ${note}` : [scored(k + '_score'), note ? el('span', {class: 'extra'}, note) : null]));
+    const mine = await logItems(day);
     return [head(longDay(day)),
       el('section', {class: 'panel'}, el('header', {}, el('h2', {style: '--c:var(--heart)'}, icon('heart'), 'Heart rate through the day'), info), c.canvas,
         el('p', {style: 'margin:12px 0 0'}, el('button', {class: 'btn', onclick: () => openHeart(t0, t1)}, icon('heart', ''), 'Zoom in or find a time'))),
@@ -145,10 +149,10 @@ const VIEWS = {
         panel('Last night', night ? `${clock(night.bedtime_start)} to ${clock(night.bedtime_end)}` : '', night ? night.sleep_phase_5_min ? hypnogram(night) : stageList(night) : el('p', {class: 'empty'}, 'No sleep recorded for this day yet. Open the Oura app on your phone so the ring can upload.')),
         panel('Body', '', facts([['HRV', night?.average_hrv, 'ms'], ['Lowest heart rate', night?.lowest_heart_rate, 'bpm'], ['Breathing', night?.average_breath?.toFixed(1), 'per min'], ['Skin temperature', r?.temperature_deviation == null ? null : signed(r.temperature_deviation, 1), '°C vs normal'],
           ['Blood oxygen', d.daily_spo2[0]?.spo2_percentage?.average?.toFixed(1), '%'], ['High stress', st ? dur(st.stress_high) : null], ['Active calories', a ? num(a.active_calories) : null, 'kcal'], ['Total calories', a ? num(a.total_calories) : null, 'kcal']], true))),
-      d.workout.length ? workouts(d.workout) : null, await tags(day)];
+      el('section', {class: 'panel'}, el('header', {}, el('h2', {}, icon('log'), 'Tags and activities'), el('div', {class: 'adds'}, el('button', {class: 'btn', onclick: () => logForm('tag', {a: day === today() ? Date.now() : midnight(day) + 20 * HOUR})}, icon('plus', ''), 'Tag'), el('button', {class: 'btn', onclick: () => logForm('workout', day === today() ? {} : {a: midnight(day) + 17 * HOUR})}, icon('plus', ''), 'Activity'))), mine.length ? el('ul', {class: 'logs flat'}, mine.map(logRow)) : el('p', {class: 'empty'}, 'Nothing added for this day.'))];
   },
   async heart() {
-    const [v0, v1] = sessionView || [midnight(day), midnight(addDays(day, 1))]; sessionView = null; const near24 = (await heart(Date.now() - DAY, Date.now())).rows, latest = near24.at(-1);
+    const [v0, v1] = sessionView || [midnight(day), midnight(addDays(day, 1))]; sessionView = null; const near24 = (await heart(Date.now() - DAY, Date.now())).rows, latest = near24.at(-1); if (latest) livePic.bpm = latest[1];
     const chart = new HeartChart({load: heart, bounds: () => [status.first_day || status.hr_first ? midnight(iso((status.hr_first || noon(status.first_day) / 1e3) * 1e3)) : 0, midnight(addDays(today(), 1))], height: innerWidth < 760 ? 300 : 400, onerror: e => { answer.textContent = e.message; }});
     const answer = el('p', {class: 'answer', 'aria-live': 'polite'}), stats = el('div'), label = el('span', {class: 'soft small'}), table = el('tbody'), csv = el('a', {class: 'btn', download: true}, icon('down', ''), 'Download these readings');
     const f = {date: el('input', {type: 'date', max: today()}), a: el('input', {type: 'time'}), b: el('input', {type: 'time'}), at: el('input', {type: 'time', step: 1})};
@@ -208,7 +212,7 @@ const VIEWS = {
     const a = +new Date(n.bedtime_start), b = +new Date(n.bedtime_end), naps = d.sleep.filter(x => x !== n && !['deleted', 'rest'].includes(x.type));
     const moves = n.movement_30_sec ? Array.from({length: Math.ceil(n.movement_30_sec.length / 10)}, (_, i) => { const c = [...n.movement_30_sec.slice(i * 10, i * 10 + 10)]; return {x: a + (i + .5) * 5 * MIN, y: c.reduce((q, v) => q + (+v - 1), 0)}; }) : [];
     const night = {domain: [a, b], when: x => clock(x), height: 160, gap: 16 * MIN};
-    return [head('Sleep'), banner('night', dur(n.total_sleep_duration), 'asleep', `${clock(a)} to ${clock(b)}${s?.score ? `, sleep score ${s.score}` : ''}`, tagOf(verdictOf('total_sleep'))),
+    return [head('Sleep'), banner('night' + (s?.score ? level('sleep_score', s.score, ctx.base.sleep_score) : level('total_sleep', n.total_sleep_duration, ctx.base.total_sleep, 25200, 21600)), ...(s?.score ? [count(s.score), 'sleep', `${dur(n.total_sleep_duration)} asleep, ${clock(a)} to ${clock(b)}`, scored('sleep_score')] : [dur(n.total_sleep_duration), 'asleep', `${clock(a)} to ${clock(b)}`, tagOf(verdictOf('total_sleep'))])),
       el('section', {class: 'panel'}, el('header', {}, el('h2', {style: '--c:var(--sleep)'}, icon('sleep'), 'Sleep stages')), n.sleep_phase_5_min ? [hypnogram(n), el('div', {style: 'height:1.2rem'})] : null, stageList(n)),
       n.heart_rate || n.hrv ? el('div', {class: 'two'}, panel('Heart rate', n.lowest_heart_rate ? `Lowest ${n.lowest_heart_rate} bpm, average ${num(n.average_heart_rate)}` : '', plot(sample(n.heart_rate), {...night, color: 'var(--heart)', label: 'Heart rate overnight', fmt: v => Math.round(v) + ' bpm', pad: 2})),
         panel('HRV', n.average_hrv ? `Average ${n.average_hrv} ms` : '', plot(sample(n.hrv), {...night, color: 'var(--ready)', label: 'HRV overnight', fmt: v => Math.round(v) + ' ms', pad: 3}))) : null,
@@ -220,7 +224,7 @@ const VIEWS = {
   },
   async readiness() {
     const d = await docs('daily_readiness,sleep', day), r = d.daily_readiness[0], n = mainNight(d.sleep); await context();
-    return [head('Readiness'), r?.score ? banner('dawn', count(r.score), 'readiness', r.score >= 85 ? 'Your body looks ready for a demanding day.' : r.score >= 70 ? 'Enough recovery for a normal day.' : 'Your body is asking for an easier day.', scored('readiness_score')) : banner('night', null, null, 'No readiness score for this day.'), el('div', {class: 'two'}, panel('Body signals', 'Overnight',
+    return [head('Readiness'), r?.score ? banner('dawn' + level('readiness_score', r.score, ctx.base.readiness_score), count(r.score), 'readiness', {'': 'Your body looks ready for a demanding day.', '-mid': 'Enough recovery for a normal day.', '-low': 'Your body is asking for an easier day.'}[level('readiness_score', r.score, ctx.base.readiness_score)], scored('readiness_score')) : banner('night', null, null, 'No readiness score for this day.'), el('div', {class: 'two'}, panel('Body signals', 'Overnight',
         facts([['Lowest heart rate', n?.lowest_heart_rate, 'bpm'], ['HRV', n?.average_hrv, 'ms'], ['Skin temperature', r?.temperature_deviation == null ? null : signed(r.temperature_deviation, 2), '°C'], ['Breathing', n?.average_breath?.toFixed(1), 'per min']], true)),
         panel('What went into it', 'The notch is your median', contributors(r?.contributors, 'var(--ready)', parts('daily_readiness')))), await spark([['hrv', 'HRV'], ['rhr', 'Lowest heart rate']]), await spark([['temp', 'Skin temperature vs normal'], ['readiness_score', 'Readiness']])];
   },
@@ -229,14 +233,14 @@ const VIEWS = {
     if (!a) return [head('Activity'), el('p', {class: 'empty'}, 'No activity recorded for this day.')];
     const m = sample(a.met), half = []; // average intensity per 15 minutes
     for (let i = 0; i < m.length; i += 15) { const c = m.slice(i, i + 15).filter(p => p.y != null); half.push({x: m[i].x + 7.5 * MIN, y: c.length ? c.reduce((s, p) => s + p.y, 0) / c.length : null}); }
-    return [head('Activity'), banner('activity', count(a.steps || 0), 'steps', [a.equivalent_walking_distance ? `About ${(a.equivalent_walking_distance / 1000).toFixed(1)} km of walking` : '', a.active_calories ? `${num(a.active_calories)} active kcal` : '', a.score ? `activity score ${a.score}` : ''].filter(Boolean).join(', ') + (isOpen('steps') ? '. Still counting.' : ''), tagOf(verdictOf('steps'))), el('section', {class: 'panel'}, el('header', {}, el('h2', {style: '--c:var(--active)'}, icon('steps'), 'Movement through the day')), plot(half.map(p => ({...p, y: p.y && Math.max(0, p.y - .8)})), {bars: true, domain: half.length ? [half[0].x, half[0].x + DAY - 15 * MIN] : null, color: 'var(--active)', label: 'Movement through the day', when: x => clock(x), fmt: v => `${(v + .8).toFixed(1)} METs`, tick: () => '', height: 170, empty: 'No movement detail for this day.'}), half.length ? el('p', {class: 'soft small', style: 'margin:.5rem 0 0'}, `Movement intensity in 15 minute steps. Oura counts an activity day from ${clock(m[0].x).replace(':00', '')} to ${clock(m[0].x).replace(':00', '')}.`) : null),
+    return [head('Activity'), banner('activity' + (isOpen('steps') || !a.score ? stepLevel(a.steps) : level('activity_score', a.score, ctx.base.activity_score)), count(a.steps || 0), 'steps', [a.equivalent_walking_distance ? `About ${(a.equivalent_walking_distance / 1000).toFixed(1)} km of walking` : '', a.active_calories ? `${num(a.active_calories)} active kcal` : '', a.score ? `activity score ${a.score}` : ''].filter(Boolean).join(', ') + (isOpen('steps') ? '. Still counting.' : ''), tagOf(verdictOf('steps'))), el('section', {class: 'panel'}, el('header', {}, el('h2', {style: '--c:var(--active)'}, icon('steps'), 'Movement through the day')), plot(half.map(p => ({...p, y: p.y && Math.max(0, p.y - .8)})), {bars: true, domain: half.length ? [half[0].x, half[0].x + DAY - 15 * MIN] : null, color: 'var(--active)', label: 'Movement through the day', when: x => clock(x), fmt: v => `${(v + .8).toFixed(1)} METs`, tick: () => '', height: 170, empty: 'No movement detail for this day.'}), half.length ? el('p', {class: 'soft small', style: 'margin:.5rem 0 0'}, `Movement intensity in 15 minute steps. Oura counts an activity day from ${clock(m[0].x).replace(':00', '')} to ${clock(m[0].x).replace(':00', '')}.`) : null),
       el('div', {class: 'two'}, panel('Day in numbers', '', facts([['Active calories', num(a.active_calories), a.target_calories ? `of ${num(a.target_calories)}` : ''], ['Total calories', num(a.total_calories), 'kcal'], ['Walking equivalent', a.equivalent_walking_distance == null ? null : (a.equivalent_walking_distance / 1000).toFixed(1), 'km'], ['High activity', dur(a.high_activity_time)], ['Medium activity', dur(a.medium_activity_time)], ['Low activity', dur(a.low_activity_time)], ['Sitting', dur(a.sedentary_time)], ['Inactivity alerts', a.inactivity_alerts]], true)),
         panel('What went into the score', 'The notch is your median', contributors(a.contributors, 'var(--active)', isOpen('steps') ? {} : parts('daily_activity')))),
       workouts(month.reverse(), 'Workouts in the last 30 days'), await spark([['steps', 'Steps'], ['active_cal', 'Active calories']])];
   },
   async body() {
     const d = await docs('daily_stress,daily_resilience,daily_spo2,daily_cardiovascular_age', day), wide = await docs('vO2_max,daily_cardiovascular_age', addDays(day, -90), day), st = d.daily_stress[0], re = d.daily_resilience[0], age = d.daily_cardiovascular_age[0] || wide.daily_cardiovascular_age.at(-1), vo = wide.vO2_max.at(-1); await context();
-    return [head('Stress and body'), st?.stress_high != null ? banner('body', dur(st.stress_high), 'of high stress', `${dur(st.recovery_high || 0)} of recovery${isOpen('stress') ? ' so far today' : ' that day'}`, tagOf(verdictOf('stress'))) : banner('body', null, null, 'No stress reading for this day yet.'), el('div', {class: 'two'}, panel('Daytime stress', st?.day_summary ? words(st.day_summary) + ' day' : '', facts([['High stress', st ? dur(st.stress_high) : null], ['Recovery', st ? dur(st.recovery_high) : null]], true)),
+    return [head('Stress and body'), st?.stress_high != null ? banner({'': 'body-low', '-mid': 'body-mid', '-low': 'body'}[ctx.base.stress ? level('stress', st.stress_high, ctx.base.stress) : st.stress_high < 3600 ? '' : st.stress_high < 7200 ? '-mid' : '-low'], dur(st.stress_high), 'of high stress', `${dur(st.recovery_high || 0)} of recovery${isOpen('stress') ? ' so far today' : ' that day'}`, tagOf(verdictOf('stress'))) : banner('body', null, null, 'No stress reading for this day yet.'), el('div', {class: 'two'}, panel('Daytime stress', st?.day_summary ? words(st.day_summary) + ' day' : '', facts([['High stress', st ? dur(st.stress_high) : null], ['Recovery', st ? dur(st.recovery_high) : null]], true)),
       panel('Resilience', re?.level ? words(re.level) : 'Needs about two weeks of data', contributors(re?.contributors, 'var(--ready)', parts('daily_resilience')))),
       panel('Heart health and oxygen', '', facts([['Cardiovascular age', age?.vascular_age, 'years'], ['Pulse wave velocity', age?.pulse_wave_velocity?.toFixed(1), 'm/s'], ['Cardio capacity (VO2 max)', vo?.vo2_max, vo ? shortDay(noon(vo.day)) : ''], ['Blood oxygen', d.daily_spo2[0]?.spo2_percentage?.average?.toFixed(1), '%'], ['Breathing disturbance', d.daily_spo2[0]?.breathing_disturbance_index]], true)),
       await spark([['stress', 'High stress'], ['recovery', 'Recovery time']]), await spark([['spo2', 'Blood oxygen'], ['breath', 'Breathing rate']]), await spark([['heart_age', 'Cardiovascular age'], ['vo2', 'Cardio capacity']])];
@@ -279,7 +283,7 @@ const VIEWS = {
         status.connected ? panel('Oura account', 'Connected', facts([['Heart rate readings', num(status.hr_count)], ['History from', status.first_day ? new Date(status.first_day + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'short', year: 'numeric'}) : '-'], ['Ring software', status.ring?.firmware_version]]), el('p', {class: 'soft', style: 'margin:16px 0'}, status.history_done ? 'All of your available history is saved on this computer.' : 'Your older history is still being copied. You can use the app while this runs.'),
           gone.length ? el('p', {class: 'soft'}, 'Oura did not provide: ' + gone.map(words).join(', ') + '.') : null, el('button', {class: 'btn', onclick: async () => { await api('disconnect', {}); await poll(); render(); }}, 'Disconnect')) :
         panel('Oura keys', '', el('ol', {}, el('li', {}, 'Open your application on ', el('a', {href: 'https://cloud.ouraring.com/oauth/applications', target: '_blank', rel: 'noopener'}, 'Oura’s developer page'), '.'), el('li', {}, 'Check that its redirect URI is exactly ', el('code', {}, status.redirect), '.'), el('li', {}, 'Copy the two keys here. They are saved only on this computer.')), form, status.has_keys ? el('p', {style: 'margin:16px 0 0'}, 'Keys already saved? ', el('a', {href: '/connect'}, 'Connect with them')) : null),
-      status.connected ? panel('Your data', '', el('p', {}, 'Download everything as spreadsheet files.'), el('div', {class: 'tools', style: 'margin:0'}, el('a', {class: 'btn', href: '/api/export?what=daily', download: true}, 'Daily numbers'), el('a', {class: 'btn', href: '/api/export?what=heart', download: true}, 'All heart rate readings'))) : null,
+      status.connected ? panel('Your data', '', el('p', {}, 'Download everything as spreadsheet files.'), el('div', {class: 'tools', style: 'margin:0'}, el('a', {class: 'btn', href: '/api/export?what=daily', download: true}, 'Daily numbers'), el('a', {class: 'btn', href: '/api/export?what=heart', download: true}, 'All heart rate readings'), el('a', {class: 'btn', href: '/api/export?what=log', download: true}, 'Activities and tags'))) : null,
       status.connected ? panel('About you', 'Used for the ideal ranges', el('div', {class: 'tools', style: 'margin:0'},
         el('label', {class: 'field'}, 'Age', el('input', {type: 'number', min: 1, max: 110, inputmode: 'numeric', value: profile().age, onchange: e => store.set('age', e.target.value)})),
         el('label', {class: 'field'}, 'Sex', el('select', {onchange: e => store.set('sex', e.target.value)}, [['', 'Not set'], ['male', 'Male'], ['female', 'Female']].map(([v, n]) => el('option', {value: v, selected: profile().sex === v}, n))))), el('p', {class: 'soft small', style: 'margin:.8rem 0 0'}, 'Filled in from your Oura profile when available. Changes are kept in this browser.')) : null,
@@ -318,7 +322,6 @@ async function spark(list) {
 function workouts(list, title = 'Workouts') {
   return panel(title, list.length ? 'Open one to see its heart rate' : '', list.length ? el('ul', {class: 'rows scroll'}, list.map(w => { const a = +new Date(w.start_datetime), b = +new Date(w.end_datetime); return el('li', {}, el('a', {href: '#heart', onclick: () => { sessionView = [a - 10 * MIN, b + 10 * MIN]; }}, el('div', {style: 'min-width:0'}, el('strong', {}, w.label || words(w.activity)), el('span', {}, `${shortDay(a)}, ${clock(a)}`)), el('span', {style: 'text-align:right'}, [dur((b - a) / 1e3), w.distance ? (w.distance / 1000).toFixed(1) + ' km' : '', w.calories ? num(w.calories) + ' kcal' : ''].filter(Boolean).join(', ')))); })) : el('p', {class: 'empty'}, 'No workouts in this period.'));
 }
-async function tags(d) { const t = (await docs('enhanced_tag', d)).enhanced_tag; return t.length ? panel('Tags', 'Added in the Oura app', el('table', {}, el('tbody', {}, t.map(x => el('tr', {}, el('td', {}, x.start_time ? clock(x.start_time) : ''), el('td', {}, x.custom_name || words(x.tag_type_code)), el('td', {}, x.comment || '')))))) : null; }
 
 async function render(keep, way = 0) {
   const n = ++run; const held = document.activeElement?.dataset?.f; let p = location.hash.slice(1) || 'home'; if (!VIEWS[p]) p = 'home'; if (!status.connected && p !== 'settings') p = 'settings';
@@ -331,7 +334,8 @@ async function render(keep, way = 0) {
   else { scrollTo(0, top); if (held) main.querySelector(`[data-f=${held}]:not(:disabled)`)?.focus({preventScroll: true}); }
   // New days arrive from the side you are heading to; the header stays put.
   main.classList.toggle('fresh', (moved || !!way) && !calm());
-  if ((moved || way) && !calm()) { let i = 0; for (const k of main.querySelectorAll(':scope > :not(.head,.slot,.grid,.two,.scores), .two > *, .scores > *, .tile')) k.animate([{opacity: 0, transform: way ? `translateX(${way * 26}px)` : 'scale(.94)', filter: way ? 'none' : 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: way ? 340 : 460, delay: way ? 0 : Math.min(i++, 14) * 32, fill: 'backwards', easing: 'cubic-bezier(.2,.85,.25,1)'}); }
+  if ((moved || way) && !calm()) { let i = 0; for (const k of main.querySelectorAll(':scope > :not(.head,.slot,.grid,.two,.scores), .two > *, .scores > *, .tile')) !(render.morph && k.matches('.scene')) && k.animate([{opacity: 0, transform: way ? `translateX(${way * 26}px)` : 'scale(.94)', filter: way ? 'none' : 'blur(6px)'}, {opacity: 1, transform: 'none', filter: 'none'}], {duration: way ? 340 : 460, delay: way ? 0 : Math.min(i++, 14) * 32, fill: 'backwards', easing: 'cubic-bezier(.2,.85,.25,1)'}); }
+  if (moved) waitToSee(main);
 }
 async function poll() {
   const now = today(); if (poll.day && poll.day !== now && day === poll.day) { day = now; if (page) render(true); } poll.day = now;
@@ -344,7 +348,13 @@ async function poll() {
 }
 function setTheme() { if (!store.get('v3')) { store.set('v3', '1'); if (store.get('theme') !== 'light') store.set('theme', 'black'); } let t = store.get('theme') || 'black'; if (t === 'dark') t = 'black'; document.documentElement.dataset.theme = t === 'auto' ? matchMedia('(prefers-color-scheme:dark)').matches ? 'black' : 'light' : t; document.querySelector('meta[name=theme-color]').content = css('--bg'); if (page) render(true); }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', setTheme);
-addEventListener('hashchange', () => render());
+/* A picture card you press grows into the picture at the top of the page it opens */
+let pressed = null; document.addEventListener('click', e => { const c = e.target.closest('.picture'); pressed = c && !e.ctrlKey && !e.metaKey && !e.shiftKey && c.getAttribute('href') !== location.hash ? c.querySelector('.shot') : null; }, true);
+addEventListener('hashchange', () => {
+  const from = pressed; pressed = null; if (!from?.isConnected || !document.startViewTransition || calm()) return render();
+  from.style.viewTransitionName = 'hero'; const t = document.startViewTransition(async () => { render.morph = true; await render(); render.morph = false; const to = main.querySelector('.scene'); if (to) { to.style.viewTransitionName = 'hero'; render.hero = to; } });
+  t.finished.finally(() => { if (render.hero) render.hero.style.viewTransitionName = ''; render.hero = null; from.style.viewTransitionName = ''; }).catch(() => {}); t.ready.catch(() => {});
+});
 setTheme(); poll().then(async () => { render(true); });
 addEventListener('scroll', () => main.classList.toggle('scrolled', scrollY > 6), {passive: true});
 document.addEventListener('touchstart', () => {}, {passive: true}); // lets iPhones show the pressed state at once

@@ -7,7 +7,7 @@ def fill(store, days=180):
     r = random.Random(7)
     today, now = date.today(), datetime.now().astimezone()
     docs = {k: [] for k in ("sleep daily_sleep daily_readiness daily_activity daily_stress daily_resilience daily_spo2 "
-                            "daily_cardiovascular_age vO2_max workout enhanced_tag sleep_time session").split()}
+                            "daily_cardiovascular_age vO2_max workout enhanced_tag sleep_time session my_tag my_workout").split()}
     hr, battery = {}, []
     clamp = lambda v, a, b: int(max(a, min(b, round(v))))
     for i in range(days, -1, -1):
@@ -88,6 +88,10 @@ def fill(store, days=180):
             docs["vO2_max"].append(dict(id=f"v{day}", day=day, vo2_max=clamp(46 - i / 60 + r.gauss(0, .6), 30, 60)))
         if i % 6 == 0:
             docs["enhanced_tag"].append(dict(id=f"t{day}", start_day=day, start_time=(mid + timedelta(hours=15)).isoformat(), tag_type_code="tag_generic_caffeine", comment=None, custom_name=None))
+        if i % 5 == 2:
+            docs["my_tag"].append(dict(id=f"pulse-{i:016x}", start_day=day, start_time=(mid + timedelta(hours=20)).isoformat(), tag_type_code="custom", custom_name="Late meal", comment="", source="pulse"))
+        if i % 9 == 4:
+            docs["my_workout"].append(dict(id=f"pulse-{i + 4096:016x}", day=day, activity="Yoga", label="Yoga", start_datetime=(mid + timedelta(hours=7)).isoformat(), end_datetime=(mid + timedelta(hours=7, minutes=30)).isoformat(), intensity="easy", comment="", source="pulse"))
         docs["sleep_time"].append(dict(id=f"z{day}", day=day, status="optimal_found", recommendation="follow_optimal_bedtime", optimal_bedtime=dict(start_offset=-5400, end_offset=-2700, day_tz=0)))
     for k, v in docs.items():
         store.put_docs(k, v)
