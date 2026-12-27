@@ -6,6 +6,8 @@ A personal dashboard for your own Oura Ring data. It runs on your computer, need
 
 All pictures show made-up sample data.
 
+<p align="center"><img src=".github/status.svg" alt="Status card: how finished Pulse is, my own scores, what works well, what could be better and what is next" width="100%"></p>
+
 ## What it does
 
 - **Heart rate at any time.** Type a time and get the closest reading, or zoom from 30 days down to 5 minutes.

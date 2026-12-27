@@ -1,0 +1,29 @@
+{
+  "name": "Pulse",
+  "colour": "#ff5a72",
+  "finished": 100,
+  "headline": "Finished, with ideas left",
+  "note": "Everything I planned is in. I still want to push it further.",
+  "scores": {
+    "Happy with it": 8.8,
+    "Features": 9,
+    "Design": 9,
+    "Easy to install": 6
+  },
+  "lists": {
+    "Works well": [
+      "Heart rate at any time",
+      "Assistant with charts",
+      "Tags and activities"
+    ],
+    "Could be better": [
+      "You need Python installed",
+      "Saved data is not encrypted"
+    ],
+    "Next": [
+      "A redesign",
+      "More features"
+    ]
+  },
+  "stamp": "My own scores"
+}
