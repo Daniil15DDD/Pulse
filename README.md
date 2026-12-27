@@ -1,0 +1,64 @@
+# Pulse
+
+A personal dashboard for your own Oura Ring data. It runs on your computer, needs only Python 3.9 or newer, and keeps your data on your machine.
+
+![Home page](docs/home.png)
+
+All pictures show made-up sample data.
+
+## What it does
+
+- **Heart rate at any time.** Type a time and get the closest reading, or zoom from 30 days down to 5 minutes.
+- **Home page with widgets** you can drag, remove and add, including a 24 hour heart rate dial.
+- **Red and green against your own median.** If you usually score 90, a 70 is red. Nothing is judged against a fixed score.
+- **Assistant** that explains today's scores, recaps your week and month, and suggests what to do. It is a set of rules in `web/coach.js`, not an AI service, and sends nothing anywhere.
+- **Ideal ranges** for your age, with sources and a slider to explore other ages.
+- Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
+
+| Assistant | Heart rate | Ideal ranges |
+| --- | --- | --- |
+| ![Assistant](docs/assistant.png) | ![Heart rate](docs/heart-rate.png) | ![Ideal ranges](docs/ideal-ranges.png) |
+
+## Try it with sample data
+
+```
+python app.py --demo
+```
+
+It opens http://localhost:8080. On a Mac, use `python3`.
+
+## Connect your ring
+
+You need an Oura account. Gen3 and newer rings also need an active Oura Membership for API access.
+
+1. Create an application at https://cloud.ouraring.com/oauth/applications with the redirect URI `http://localhost:8080/callback`. You can use `http://localhost:8080`, `http://localhost:8080/privacy` and `http://localhost:8080/terms` for the other links.
+2. Run `python app.py`, paste the Client ID and Client Secret, and press "Save and connect". Never share the secret or put it in this repository.
+3. Approve access on Oura's page. Recent days load first, then your older history.
+
+Oura provides heart rate roughly every 5 minutes, more often during activity. New data arrives after the Oura app on your phone has synced.
+
+## Start with Windows
+
+In Settings, under "Start with Windows", press "Turn on". Pulse then starts hidden when you sign in. It adds one entry to your own Windows account, and "Turn off" removes it.
+
+To give it an icon and its own window, open http://localhost:8080 in Edge or Chrome and choose "Install" from the browser menu.
+
+## Use it on your phone
+
+With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer and open the https address it prints. Anyone allowed into your Tailscale network can open that address and see your data.
+
+## Update
+
+Press "Stop Pulse" in Settings (or close the terminal), replace this folder with the new one, and start it again. Your keys and data stay.
+
+## Where your data is kept
+
+Keys and data are stored outside this folder. The files are not encrypted.
+
+- Windows: `%LOCALAPPDATA%\PulseForOura`
+- Mac: `~/Library/Application Support/PulseForOura`
+- Linux: `~/.local/share/pulse-for-oura`
+
+## Notes
+
+Pulse is a personal project. It is not made or endorsed by Oura, and it is not a medical device. Icons are [Phosphor](https://phosphoricons.com) (MIT licence, see `web/ICON-LICENSE.txt`).

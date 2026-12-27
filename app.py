@@ -1,0 +1,630 @@
+"""Pulse: a personal dashboard for your own Oura data.
+
+Run:  python app.py          (real data, http://localhost:8080)
+      python app.py --demo   (made-up sample data, no account needed)
+
+Uses only the Python standard library. Python 3.9 or newer.
+"""
+import argparse, csv, io, json, math, os, random, secrets, sqlite3, sys, threading, time
+import urllib.error, urllib.parse, urllib.request, webbrowser
+from datetime import date, datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = 8080  # must match the redirect URI registered with Oura
+REDIRECT = f"http://localhost:{PORT}/callback"
+AUTH_URL = os.environ.get("OURA_AUTH_URL", "https://cloud.ouraring.com/oauth/authorize")
+# Newer apps get tokens from the first address; the second is the older one in Oura's docs.
+TOKEN_URLS = os.environ.get("OURA_TOKEN_URLS", "https://moi.ouraring.com/oauth/v2/ext/oauth-token "
+                                               "https://api.ouraring.com/oauth/token").split()
+API = os.environ.get("OURA_API_URL", "https://api.ouraring.com/v2/usercollection")
+SCOPES = "email personal daily heartrate workout session tag spo2 ring_configuration stress heart_health"
+WEB = Path(__file__).resolve().parent / "web"
+
+# Daily documents. Heart rate and battery are time series and handled separately.
+DOCS = ["sleep", "daily_sleep", "daily_readiness", "daily_activity", "daily_stress",
+        "daily_resilience", "daily_spo2", "daily_cardiovascular_age", "vO2_max",
+        "workout", "session", "enhanced_tag", "sleep_time", "rest_mode_period"]
+SYNC_EVERY = 10 * 60
+WINDOWS = os.name == "nt"
+RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PulseForOura"
+
+
+def start_command():
+    """The hidden way to run this file: pythonw has no window."""
+    quiet = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{quiet if quiet.exists() else sys.executable}" "{Path(__file__).resolve()}" --startup'
+
+
+def startup_command():
+    """What Windows runs at sign-in for this app, or None."""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            return winreg.QueryValueEx(key, RUN_NAME)[0]
+    except OSError:
+        return None
+
+
+def set_startup(on):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        if on:
+            winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, start_command())
+        elif startup_command():
+            winreg.DeleteValue(key, RUN_NAME)
+
+
+def data_dir():
+    """Kept outside the project folder so secrets never get published with the code."""
+    if os.environ.get("PULSE_DATA"):
+        d = Path(os.environ["PULSE_DATA"])
+    elif os.name == "nt":
+        d = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "PulseForOura"
+    elif sys.platform == "darwin":
+        d = Path.home() / "Library/Application Support/PulseForOura"
+    else:
+        d = Path.home() / ".local/share/pulse-for-oura"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+class Settings:
+    """Client ID, secret and tokens, saved as one private JSON file."""
+    def __init__(self, path):
+        self.path, self.lock = path, threading.RLock()
+        try:
+            self.data = json.loads(path.read_text("utf-8"))
+        except (OSError, ValueError):
+            self.data = {}
+
+    def get(self, key, default=None):
+        with self.lock:
+            return self.data.get(key, default)
+
+    def update(self, **values):
+        with self.lock:
+            self.data.update(values)
+            tmp = self.path.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.data, f)
+            os.replace(tmp, self.path)
+
+
+class Store:
+    def __init__(self, path):
+        self.path = str(path)
+        with self.open() as db:
+            db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS docs(type TEXT, id TEXT, day TEXT, body TEXT, PRIMARY KEY(type,id));
+            CREATE INDEX IF NOT EXISTS docs_day ON docs(type, day);
+            CREATE TABLE IF NOT EXISTS hr(ts INTEGER PRIMARY KEY, bpm INTEGER, src TEXT) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS battery(ts INTEGER PRIMARY KEY, level INTEGER, charging INTEGER) WITHOUT ROWID;
+            """)
+
+    def open(self):
+        db = sqlite3.connect(self.path, timeout=30)
+        db.row_factory = sqlite3.Row
+        return _Closing(db)
+
+    def put_docs(self, kind, items, replace_from=None):
+        rows = [(kind, str(d.get("id")), d.get("day") or d.get("start_day"), json.dumps(d)) for d in items]
+        with self.open() as db:
+            if replace_from and rows:
+                # Oura can replace a night after you edit it: drop entries it no longer returns.
+                keep = {r[1] for r in rows}
+                old = db.execute("SELECT id FROM docs WHERE type=? AND day>?", (kind, replace_from)).fetchall()
+                db.executemany("DELETE FROM docs WHERE type=? AND id=?",
+                               [(kind, r["id"]) for r in old if r["id"] not in keep])
+            db.executemany("INSERT OR REPLACE INTO docs VALUES(?,?,?,?)", rows)
+
+    def put_hr(self, items):
+        rows = []
+        for r in items:
+            if r.get("bpm") is not None:
+                rows.append((stamp(r), int(r["bpm"]), r.get("source") or ""))
+        with self.open() as db:
+            db.executemany("INSERT OR REPLACE INTO hr VALUES(?,?,?)", rows)
+
+    def put_battery(self, items):
+        rows = [(stamp(r), r["level"], int(bool(r.get("charging")))) for r in items if r.get("level") is not None]
+        with self.open() as db:
+            db.executemany("INSERT OR REPLACE INTO battery VALUES(?,?,?)", rows)
+
+    def docs(self, kind, start, end):
+        with self.open() as db:
+            q = "SELECT body FROM docs WHERE type=? AND day>=? AND day<=? ORDER BY day"
+            return [json.loads(r["body"]) for r in db.execute(q, (kind, start, end))]
+
+    def hr(self, start, end):
+        """Every reading for short ranges, averaged buckets for long ones."""
+        with self.open() as db:
+            if end - start <= 3 * 86400:
+                rows = db.execute("SELECT ts,bpm,src FROM hr WHERE ts>=? AND ts<=? ORDER BY ts", (start, end))
+                return {"bucket": 0, "rows": [list(r) for r in rows]}
+            size = max(300, int((end - start) / 1500 // 300 * 300))
+            rows = db.execute("""SELECT ts/?*?+?, ROUND(AVG(bpm),1), MIN(bpm), MAX(bpm), COUNT(*) FROM hr
+                                 WHERE ts>=? AND ts<=? GROUP BY ts/? ORDER BY 1""",
+                              (size, size, size // 2, start, end, size))
+            return {"bucket": size, "rows": [list(r) for r in rows]}
+
+    def span(self):
+        with self.open() as db:
+            h = db.execute("SELECT MIN(ts) a, MAX(ts) b, COUNT(*) n FROM hr").fetchone()
+            d = db.execute("SELECT MIN(day) a, MAX(day) b FROM docs WHERE type LIKE 'daily%'").fetchone()
+            b = db.execute("SELECT * FROM battery ORDER BY ts DESC LIMIT 1").fetchone()
+        return {"hr_first": h["a"], "hr_last": h["b"], "hr_count": h["n"], "first_day": d["a"],
+                "last_day": d["b"], "battery": dict(b) if b else None}
+
+
+class _Closing:
+    """Commit or roll back, then always close (sqlite3's own context manager does not close)."""
+    def __init__(self, db): self.db = db
+    def __enter__(self): return self.db
+    def __exit__(self, kind, *_):
+        try:
+            self.db.rollback() if kind else self.db.commit()
+        finally:
+            self.db.close()
+
+
+def stamp(row):
+    if row.get("timestamp_unix"):
+        return int(row["timestamp_unix"]) // 1000
+    return int(datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).timestamp())
+
+
+class OuraError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+class Oura:
+    def __init__(self, settings):
+        self.s, self.lock = settings, threading.Lock()
+
+    @staticmethod
+    def _send(req):
+        req.add_header("User-Agent", "PulseForOura/1.0")
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            text = e.read(2000).decode("utf-8", "replace")
+            err = OuraError(e.code, text)
+            err.retry = e.headers.get("Retry-After")
+            raise err from None
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            raise OuraError(0, f"Could not reach Oura: {getattr(e, 'reason', e)}") from None
+
+    def _token(self, **form):
+        form.update(client_id=self.s.get("client_id"), client_secret=self.s.get("client_secret"))
+        urls = sorted(TOKEN_URLS, key=lambda u: u != self.s.get("token_url"))
+        for i, url in enumerate(urls):
+            try:
+                t = self._send(urllib.request.Request(url, urllib.parse.urlencode(form).encode()))
+                break
+            except OuraError as e:
+                if e.code not in (400, 401) or i == len(urls) - 1:
+                    raise
+        self.s.update(token_url=url)
+        # Refresh tokens work once, so the new one is saved before anything else happens.
+        self.s.update(access_token=t["access_token"],
+                      refresh_token=t.get("refresh_token") or self.s.get("refresh_token"),
+                      expires=time.time() + float(t.get("expires_in") or 3600))
+
+    def exchange(self, code):
+        self._token(grant_type="authorization_code", code=code, redirect_uri=REDIRECT)
+
+    def access(self, stale=None):
+        with self.lock:
+            token = self.s.get("access_token")
+            if not token:
+                raise OuraError(401, "Not connected")
+            if token == stale or self.s.get("expires", 0) < time.time() + 300:
+                if not self.s.get("refresh_token"):
+                    raise OuraError(401, "Sign in again")
+                self._token(grant_type="refresh_token", refresh_token=self.s.get("refresh_token"))
+            return self.s.get("access_token")
+
+    def get(self, path, **params):
+        token, retried, waits = self.access(), False, 0
+        while True:
+            url = f"{API}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
+            try:
+                return self._send(urllib.request.Request(url, headers={"Authorization": f"Bearer {token}"}))
+            except OuraError as e:
+                if e.code == 401 and not retried:
+                    # A missing permission can also answer 401, so only refresh when the token is really dead.
+                    if path == "personal_info" or not self.alive(token):
+                        token, retried = self.access(stale=token), True
+                        continue
+                if (e.code == 429 or e.code >= 500 or e.code == 0) and waits < 4:
+                    waits += 1
+                    try:
+                        pause = float(getattr(e, "retry", None) or 2 ** waits)
+                    except ValueError:
+                        pause = 2 ** waits
+                    time.sleep(min(pause, 300))
+                    continue
+                raise
+
+    def alive(self, token):
+        try:
+            self._send(urllib.request.Request(f"{API}/personal_info", headers={"Authorization": f"Bearer {token}"}))
+            return True
+        except OuraError as e:
+            return e.code != 401
+
+    def all(self, path, **params):
+        out = []
+        while True:
+            page = self.get(path, **params)
+            out += page.get("data") or []
+            if not page.get("next_token") or page["next_token"] == params.get("next_token"):
+                return out
+            params["next_token"] = page["next_token"]
+
+
+class Syncer(threading.Thread):
+    def __init__(self, oura, store, settings):
+        super().__init__(daemon=True)
+        self.o, self.db, self.s = oura, store, settings
+        self.wake, self.busy, self.note, self.error = threading.Event(), False, "", ""
+        self.missing = {}
+
+    def run(self):
+        while True:
+            offline = False
+            if self.s.get("access_token"):
+                self.busy, self.error = True, ""
+                try:
+                    self.sync()
+                except OuraError as e:
+                    offline = e.code == 0  # for example, Wi-Fi not ready yet just after sign-in
+                    self.error = ("Oura needs you to connect again." if e.code in (400, 401)
+                                  else str(e) if e.code == 0
+                                  else f"Oura answered with error {e.code}. Trying again in 10 minutes.")
+                except Exception as e:  # keep the sync loop alive whatever happens
+                    self.error = f"Sync stopped: {type(e).__name__}: {e}"
+                self.busy, self.note = False, ""
+            self.wake.wait(60 if offline else SYNC_EVERY)
+            self.wake.clear()
+
+    def pull(self, start, end, replace):
+        for kind in DOCS:
+            try:
+                items = self.o.all(kind, start_date=start.isoformat(), end_date=end.isoformat())
+            except OuraError as e:
+                if e.code in (400, 401, 403, 404, 422) and self.s.get("access_token"):
+                    if e.code == 401 and not self.o.alive(self.o.access()):
+                        raise
+                    self.missing[kind] = e.code  # permission not given, or not available for this ring
+                    continue
+                raise
+            self.missing.pop(kind, None)
+            self.db.put_docs(kind, items, start.isoformat() if replace else None)
+            yield len(items)
+
+    def pull_series(self, start, end):
+        window = dict(start_datetime=f"{start}T00:00:00+00:00", end_datetime=f"{end}T00:00:00+00:00")
+        n = 0
+        for path, put in (("heartrate", self.db.put_hr), ("ring_battery_level", self.db.put_battery)):
+            try:
+                items = self.o.all(path, **window)
+                put(items)
+                n += len(items)
+                self.missing.pop(path, None)
+            except OuraError as e:
+                if e.code not in (400, 401, 403, 404, 422):
+                    raise
+                self.missing[path] = e.code
+        return n
+
+    def sync(self):
+        today = date.today()
+        self.note = "Getting your latest days"
+        last = self.s.get("last_sync")
+        away = (today - date.fromtimestamp(last)).days if last else 0
+        back = min(max(4, away + 3), 29)
+        sum(self.pull(today - timedelta(days=back), today + timedelta(days=2), True))
+        self.pull_series(today - timedelta(days=back), today + timedelta(days=1))
+        for path, key in (("personal_info", "person"), ("ring_configuration", "rings")):
+            try:
+                self.s.update(**{key: self.o.get(path)})
+            except OuraError as e:
+                if e.code not in (401, 403, 404):
+                    raise
+        self.s.update(last_sync=time.time())
+        self.backfill(today)
+
+    def backfill(self, today):
+        """Walk back month by month until two empty months in a row. Resumes after a restart."""
+        if self.s.get("history_done"):
+            return
+        end = date.fromisoformat(self.s.get("history_to") or (today + timedelta(days=1)).isoformat())
+        empty = self.s.get("history_empty", 0)
+        while empty < 2 and end > date(2015, 1, 1):
+            start = end - timedelta(days=29)
+            self.note = f"Getting your history: {start:%B %Y}"
+            n = sum(self.pull(start, end + timedelta(days=1), False)) + self.pull_series(start, end + timedelta(days=1))
+            empty = 0 if n else empty + 1
+            end = start
+            self.s.update(history_to=end.isoformat(), history_empty=empty)
+        self.s.update(history_done=True)
+
+
+def main_night(nights):
+    nights = [n for n in nights if n.get("type") not in ("deleted", "rest")]
+    long = [n for n in nights if n.get("type") == "long_sleep"]
+    return max(long or nights, key=lambda n: n.get("total_sleep_duration") or 0, default=None)
+
+
+def daily(store, start, end):
+    """One flat row per day, for trends and the CSV export."""
+    days = {}
+    def row(d): return days.setdefault(d["day"], {"day": d["day"]})
+    def copy(kind, **fields):
+        for d in store.docs(kind, start, end):
+            r = row(d)
+            for name, key in fields.items():
+                if d.get(key) is not None:
+                    r[name] = d[key]
+    nights = {}
+    for n in store.docs("sleep", start, end):
+        nights.setdefault(n["day"], []).append(n)
+    for day, group in nights.items():
+        n = main_night(group)
+        if n:
+            r = row(n)
+            for name, key in dict(total_sleep="total_sleep_duration", deep="deep_sleep_duration", rem="rem_sleep_duration",
+                                  light="light_sleep_duration", awake="awake_time", efficiency="efficiency", latency="latency",
+                                  hrv="average_hrv", rhr="lowest_heart_rate", sleep_hr="average_heart_rate",
+                                  breath="average_breath").items():
+                if n.get(key) is not None:
+                    r[name] = n[key]
+    copy("daily_sleep", sleep_score="score")
+    copy("daily_readiness", readiness_score="score", temp="temperature_deviation")
+    copy("daily_activity", activity_score="score", steps="steps", active_cal="active_calories", total_cal="total_calories",
+         sedentary="sedentary_time", walking="equivalent_walking_distance")
+    copy("daily_stress", stress="stress_high", recovery="recovery_high")
+    copy("daily_cardiovascular_age", heart_age="vascular_age", pwv="pulse_wave_velocity")
+    copy("vO2_max", vo2="vo2_max")
+    for d in store.docs("daily_spo2", start, end):
+        if (d.get("spo2_percentage") or {}).get("average"):
+            row(d)["spo2"] = d["spo2_percentage"]["average"]
+        if d.get("breathing_disturbance_index") is not None:
+            row(d)["breathing"] = d["breathing_disturbance_index"]
+    return [days[k] for k in sorted(days)]
+
+
+class App(BaseHTTPRequestHandler):
+    settings = store = oura = syncer = None
+    demo = False
+    states = {}
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a): pass
+
+    def reply(self, body, kind="application/json", code=200, **headers):
+        if not isinstance(body, bytes):
+            body = (body if isinstance(body, str) else json.dumps(body)).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:")
+        for k, v in headers.items():
+            self.send_header(k.replace("_", "-"), v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def host(self):
+        return (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
+
+    def local(self):
+        # Tailscale's proxy adds a forwarding header, so a phone never counts as this computer.
+        return self.host() in ("localhost", "127.0.0.1") and not self.headers.get("X-Forwarded-For")
+
+    def allowed(self):
+        """Refuse unknown host names, so other websites cannot reach this server through your browser."""
+        if self.host() in ("localhost", "127.0.0.1") or self.host().endswith(".ts.net"):
+            return True
+        self.reply({"error": "Unknown address"}, code=403)
+        return False
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        url = urllib.parse.urlsplit(self.path)
+        q = {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+        try:
+            self.route(url.path, q)
+        except (ValueError, KeyError) as e:
+            self.reply({"error": f"Bad request: {e}"}, code=400)
+        except (BrokenPipeError, ConnectionError):
+            pass
+
+    def route(self, path, q):
+        if path == "/api/status":
+            s = self.settings
+            rings = [r for r in (s.get("rings") or {}).get("data", [])]
+            person = s.get("person") or {}
+            return self.reply({"demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
+                               "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
+                               "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
+                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
+        if path == "/api/hr":
+            return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
+        if path == "/api/docs":
+            a, b = date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()
+            return self.reply({k: self.store.docs(k, a, b) for k in q["types"].split(",") if k in DOCS})
+        if path == "/api/daily":
+            return self.reply(daily(self.store, date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()))
+        if path == "/api/export":
+            return self.export(q)
+        if path == "/connect":
+            return self.connect()
+        if path == "/callback":
+            return self.callback(q)
+        files = {"/": "index.html", "/privacy": "privacy.html", "/terms": "terms.html"}
+        name = files.get(path, path.lstrip("/"))
+        kinds = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+                 ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+        f = (WEB / name).resolve()
+        if f.parent == WEB and f.suffix in kinds and f.is_file():
+            return self.reply(f.read_bytes(), kinds[f.suffix])
+        self.reply({"error": "Not found"}, code=404)
+
+    def export(self, q):
+        out = io.StringIO()
+        w = csv.writer(out)
+        if q.get("what") == "heart":
+            w.writerow(["time", "bpm", "source"])
+            with self.store.open() as db:
+                for r in db.execute("SELECT * FROM hr WHERE ts>=? AND ts<=? ORDER BY ts",
+                                    (int(float(q.get("from", 0))), int(float(q.get("to", 9e10))))):
+                    w.writerow([datetime.fromtimestamp(r["ts"]).isoformat(sep=" "), r["bpm"], r["src"]])
+        else:
+            rows = daily(self.store, "2000-01-01", "2100-01-01")
+            cols = ["day"] + sorted({k for r in rows for k in r} - {"day"})
+            w.writerow(cols)
+            w.writerows([[r.get(c, "") for c in cols] for r in rows])
+        name = "heart-rate.csv" if q.get("what") == "heart" else "daily.csv"
+        self.reply(out.getvalue(), "text/csv; charset=utf-8", Content_Disposition=f'attachment; filename="{name}"')
+
+    def connect(self):
+        if not self.local() or not self.settings.get("client_id"):
+            return self.go("/#settings")
+        state = secrets.token_urlsafe(24)
+        now = time.time()
+        App.states = {k: t for k, t in App.states.items() if now - t < 900}
+        App.states[state] = now
+        self.go(AUTH_URL + "?" + urllib.parse.urlencode({"response_type": "code", "client_id": self.settings.get("client_id"),
+                "redirect_uri": REDIRECT, "scope": SCOPES, "state": state}, quote_via=urllib.parse.quote))
+
+    def callback(self, q):
+        if App.states.pop(q.get("state"), 0) < time.time() - 900:
+            return self.go("/?problem=expired#settings")
+        if "code" not in q:
+            return self.go("/?problem=denied#settings")
+        try:
+            self.oura.exchange(q["code"])
+        except OuraError as e:
+            print("Oura refused the sign-in:", e.code, e)
+            return self.go("/?problem=keys#settings")
+        self.syncer.wake.set()
+        self.go("/")
+
+    def go(self, where):
+        self.reply(b"", "text/plain", 302, Location=where)
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        size = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(size) if 0 < size < 10000 else b""
+        # Another website cannot send this header without permission, which it never gets.
+        if self.headers.get("X-Pulse") != "1":
+            return self.reply({"error": "Not allowed"}, code=403)
+        if self.path == "/api/sync":
+            self.syncer.wake.set()
+            return self.reply({"ok": True})
+        if self.path == "/api/quit" and self.local():
+            self.reply({"ok": True})
+            threading.Thread(target=self.server.shutdown).start()
+            return
+        if not self.local() or self.demo:
+            return self.reply({"error": "Only available on the computer that runs the app"}, code=403)
+        if self.path == "/api/keys":
+            try:
+                d = json.loads(body)
+                cid, sec = str(d["client_id"]).strip(), str(d["client_secret"]).strip()
+            except (ValueError, KeyError, TypeError):
+                cid = sec = ""
+            if not cid or not sec:
+                return self.reply({"error": "Enter both the Client ID and the Client Secret"}, code=400)
+            self.settings.update(client_id=cid, client_secret=sec)
+            return self.reply({"ok": True})
+        if self.path == "/api/startup" and WINDOWS:
+            on = b"true" in body
+            if on and "windowsapps" in sys.executable.lower():
+                return self.reply({"error": "Python from the Microsoft Store cannot do this. Run: winget install --id Python.Python.3.13 -e, "
+                                            "then stop Pulse and start it with: py -3.13 app.py"}, code=400)
+            try:
+                set_startup(on)
+            except OSError as e:
+                return self.reply({"error": f"Windows did not allow the change: {e}"}, code=400)
+            return self.reply({"ok": True})
+        if self.path == "/api/disconnect":
+            self.settings.update(access_token=None, refresh_token=None)
+            return self.reply({"ok": True})
+        self.reply({"error": "Not found"}, code=404)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # on Windows this would let two programs share the port
+
+
+def running():
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{PORT}/api/status", timeout=2) as r:
+            return "hr_count" in json.loads(r.read())
+    except (OSError, ValueError):
+        return False
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--demo", action="store_true", help="show made-up sample data")
+    p.add_argument("--no-browser", action="store_true")
+    p.add_argument("--startup", action="store_true", help="started by Windows at sign-in: stay hidden")
+    a = p.parse_args()
+    quiet = a.no_browser or a.startup
+    if running():
+        # Already started, for example at sign-in: just show it.
+        print("Pulse is already running. To change versions, press Stop Pulse in its Settings first.")
+        if not quiet:
+            webbrowser.open(f"http://localhost:{PORT}")
+        return
+    folder = data_dir()
+    if a.demo:
+        import demo
+        for f in folder.glob("demo.db*"):
+            f.unlink()
+        App.store = Store(folder / "demo.db")
+        demo.fill(App.store)
+        App.settings = Settings(folder / "demo-settings.json")
+        App.settings.update(person={"age": 30, "biological_sex": "female"})
+    else:
+        App.store = Store(folder / "data.db")
+        App.settings = Settings(folder / "settings.json")
+    App.demo = a.demo
+    App.oura = Oura(App.settings)
+    App.syncer = Syncer(App.oura, App.store, App.settings)
+    try:
+        server = Server(("127.0.0.1", PORT), App)
+    except OSError:
+        sys.exit(f"Port {PORT} is already in use. Close the other copy of this app (or the program using that port) and try again.")
+    if not a.demo:
+        App.syncer.start()
+    print(f"Pulse is running at http://localhost:{PORT}\nKeep this window open. Press Ctrl+C to stop.")
+    if WINDOWS and not a.demo and startup_command() not in (None, start_command()):
+        set_startup(True)  # the folder was moved, so point Windows at the new place
+    if not quiet:
+        threading.Timer(0.6, webbrowser.open, [f"http://localhost:{PORT}"]).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
+
+
+if __name__ == "__main__":
+    main()
