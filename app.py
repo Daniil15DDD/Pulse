@@ -63,6 +63,53 @@ def set_startup(on):
             winreg.DeleteValue(key, RUN_NAME)
 
 
+def make_mac_app(folder=None):
+    """Build Pulse.app on this Mac. It holds its own copy of Pulse, so the downloaded folder is not needed after this.
+    An app made here, not downloaded, opens without the unknown developer warning."""
+    import plistlib, shlex, shutil, subprocess, tempfile
+    me, name = Path(__file__).resolve().parent, "io.github.daniil15ddd.pulse"
+    folder = Path(folder) if folder else Path("/Applications") if os.access("/Applications", os.W_OK) else Path.home() / "Applications"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "Pulse.app"
+    if target.exists():
+        try:
+            ours = plistlib.loads((target / "Contents/Info.plist").read_bytes()).get("CFBundleIdentifier") == name
+        except (OSError, ValueError):
+            ours = False
+        if not ours:
+            sys.exit(f"Another app is already called Pulse: {target}\nMove or rename it, then try again.")
+    with tempfile.TemporaryDirectory() as t:
+        app = Path(t) / "Pulse.app"
+        res, run = app / "Contents/Resources", app / "Contents/MacOS/Pulse"
+        res.mkdir(parents=True)
+        run.parent.mkdir()
+        shutil.copytree(WEB, res / "pulse/web")
+        for f in ("app.py", "demo.py", "LICENSE"):
+            shutil.copy(me / f, res / "pulse" / f)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleName": "Pulse", "CFBundleDisplayName": "Pulse", "CFBundleIdentifier": name, "CFBundleExecutable": "Pulse",
+            "CFBundleIconFile": "Pulse", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.1", "CFBundleVersion": "1.1",
+            "LSMinimumSystemVersion": "11.0", "LSUIElement": True}))
+        # The app starts Pulse in the background and ends, so opening it again simply shows the page.
+        run.write_text(f"""#!/bin/sh
+cd "$(dirname "$0")/../Resources/pulse" || exit 1
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
+PY={shlex.quote(sys.executable)}
+[ -x "$PY" ] || PY="$(command -v python3)"
+mkdir -p "$HOME/Library/Logs"
+nohup "$PY" app.py >"$HOME/Library/Logs/Pulse.log" 2>&1 </dev/null &
+""")
+        run.chmod(0o755)
+        try:
+            subprocess.run(["sips", "-s", "format", "icns", str(WEB / "icon-512.png"), "--out", str(res / "Pulse.icns")], check=True, capture_output=True)
+        except (OSError, subprocess.CalledProcessError):
+            print("The icon could not be made, so the app has a plain one.")
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(app), str(target))
+    return target
+
+
 def data_dir():
     """Kept outside the project folder so secrets never get published with the code."""
     if os.environ.get("PULSE_DATA"):
@@ -521,7 +568,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"build": self.build, "demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
                                "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
                                "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
-                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
+                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "local": self.local(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
         if path == "/api/hr":
             return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
         if path == "/api/docs":
@@ -684,7 +731,13 @@ def main():
     p.add_argument("--demo", action="store_true", help="show made-up sample data")
     p.add_argument("--no-browser", action="store_true")
     p.add_argument("--startup", action="store_true", help="started by Windows at sign-in: stay hidden")
+    p.add_argument("--make-app", action="store_true", help="on a Mac: put a Pulse app in Applications")
     a = p.parse_args()
+    if a.make_app:
+        if sys.platform != "darwin":
+            sys.exit("This makes a Mac app, so run it on a Mac. On Windows, open Start Pulse.pyw.")
+        print(f"Done: {make_mac_app()}\nOpen Pulse from Applications or Spotlight. To stop it, use Stop Pulse in Settings.")
+        return
     quiet = a.no_browser or a.startup
     App.build = build()
     other = running()

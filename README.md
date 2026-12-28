@@ -35,7 +35,15 @@ It opens http://localhost:8080. On a Mac, use `python3`.
 
 ## Start it with a double-click
 
-On Windows, install Python from https://www.python.org, extract the zip, and open `Start Pulse.pyw`. There is no window: your browser opens by itself. To stop it, press "Stop Pulse" in Settings. On a Mac, open `start.command`.
+On Windows, install Python from https://www.python.org, extract the zip, and open `Start Pulse.pyw`. There is no window: your browser opens by itself. To stop it, press "Stop Pulse" in Settings.
+
+On a Mac, open Terminal in the Pulse folder and run this once:
+
+```
+python3 app.py --make-app
+```
+
+It puts a Pulse app in Applications, with its own copy of the program. Open it like any other app, and stop it with "Stop Pulse" in Settings. It is built on your Mac and still needs Python to be installed.
 
 ## Connect your ring
 
@@ -59,7 +67,7 @@ With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer 
 
 ## Update
 
-Replace this folder with the new one and start it again. The new copy stops the old one by itself. Your keys and data stay.
+Replace this folder with the new one and start it again. On a Mac with the Pulse app, run `python3 app.py --make-app` again. The new copy stops the old one by itself. Your keys and data stay.
 
 ## Where your data is kept
 
