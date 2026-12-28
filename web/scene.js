@@ -1,12 +1,16 @@
 'use strict';
 /* Pictures. All of them were rendered for Pulse, nothing is loaded from the internet. */
+/* Film grain per picture. Bright ones need less, because it shows more there. The rest use the amount in style.css. */
+const GRAIN = {'active-4b': .14, 'active-5b': .11, history: .17, 'home-day-good': .09, 'home-day-low': .11, 'home-day-ok': .09, 'home-evening-good': .09, 'home-evening-ok': .11, 'home-morning-good': .11, 'home-morning-low': .13, 'home-morning-ok': .11, 'home-night-good': .1, 'home-night-low': .19, 'home-night-ok': .12, ranges: .19, 'ready-3a': .18, 'ready-4a': .14, 'ready-4b': .16, 'ready-5a': .11, 'ready-5b': .13, 'sleep-3a': .16, 'sleep-4a': .12, 'sleep-4b': .13, 'sleep-5a': .1, 'sleep-5b': .1, trends: .16};
+const grain = (box, name) => { GRAIN[name] ? box.style.setProperty('--grain', GRAIN[name]) : box.style.removeProperty('--grain'); return box; };
 const scene = (name, ...kids) => {
   const pic = livePic, art = el('div', {class: 'art', 'aria-hidden': 'true'}, pic(name)), box = el('div', {class: 'scene', 'data-art': name}, art, ...kids);
+  grain(art, name);
   // The picture leans a little towards the pointer, on a spring so it never jumps.
   let at = [0, 0], move = null; const lean = to => { if (calm()) return; const old = move?.stop(); move = spring({from: at, to, velocity: old?.v, response: .9, rest: .02, step: v => { at = v; art.style.transform = `translate(${v[0]}px,${v[1]}px)`; }, done: () => { move = null; }}); };
   box.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const r = box.getBoundingClientRect(); lean([(.5 - (e.clientX - r.left) / r.width) * 16, (.5 - (e.clientY - r.top) / r.height) * 9]); }); box.addEventListener('pointerleave', () => lean([0, 0]));
   box.lean = (x, y) => lean([(.5 - x) * 22, (.5 - y) * 14]);
-  box.show = n => { if (box.dataset.art === n) return; box.dataset.art = n; const next = pic(n), old = [...art.children]; art.append(next); if (calm()) return old.forEach(o => o.remove()); next.animate([{opacity: 0}, {opacity: 1}], {duration: 700, easing: 'ease'}).finished.then(() => old.forEach(o => o.remove())).catch(() => {}); };
+  box.show = n => { if (box.dataset.art === n) return; box.dataset.art = n; grain(art, n); const next = pic(n), old = [...art.children]; art.append(next); if (calm()) return old.forEach(o => o.remove()); next.animate([{opacity: 0}, {opacity: 1}], {duration: 700, easing: 'ease'}).finished.then(() => old.forEach(o => o.remove())).catch(() => {}); };
   return box;
 };
 /* The picture behind the whole Assistant page. It fades to black as you scroll into the details. */
@@ -32,4 +36,4 @@ const words2 = (text, step = 38, from = 0) => calm() ? [text] : String(text).spl
 /* Top of a page: the picture, the one number that matters and a plain line about it */
 const banner = (art, value, unit, line, ...more) => scene(art, el('div', {class: 'over'}, value == null ? null : el('strong', {class: 'huge'}, value, unit ? el('small', {}, ' ' + unit) : null), line ? el('p', {class: value == null ? 'say' : ''}, line) : null, ...more));
 /* A card with a picture on top, for a place to go next */
-const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp?v=3`, alt: '', decoding: 'async', draggable: 'false'})), el('strong', {}, title), el('span', {}, line));
+const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, grain(el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp?v=3`, alt: '', decoding: 'async', draggable: 'false'})), art), el('strong', {}, title), el('span', {}, line));

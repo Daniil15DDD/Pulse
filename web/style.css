@@ -286,7 +286,9 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 .needs{display:inline-flex;gap:.4rem}.needs select{min-height:2.4rem;width:auto}
 .agebar { max-width: 34rem; }
 /* Film grain, laid over the pictures at the size of the screen's own pixels so it stays fine on any display */
-.art::after, .shot::before { content: ""; position: absolute; inset: -80px; z-index: 1; pointer-events: none; background: url(art/grain.webp) 0 0 / 640px; mix-blend-mode: overlay; opacity: var(--grain, .24); }
+.art::after, .shot::before { content: ""; position: absolute; inset: -80px; z-index: 1; pointer-events: none; background: url(art/grain.webp?v=2) 0 0 / 640px; mix-blend-mode: overlay; opacity: var(--grain, .2); }
 .shot { isolation: isolate; }
 .shot b { z-index: 2; }
-@media (min-resolution: 1.5dppx) { .art::after, .shot::before { background-size: 380px; opacity: var(--grain, .22); } }
+@media (min-resolution: 1.2dppx) { .art::after, .shot::before { background-size: 512px; } }
+@media (min-resolution: 1.45dppx) { .art::after, .shot::before { background-size: 427px; } }
+@media (min-resolution: 1.9dppx) { .art::after, .shot::before { background-size: 360px; } }
