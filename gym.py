@@ -65,7 +65,7 @@ def clean_url(text, own_port=None):
     if u.scheme == "http" and not is_private(u.hostname):
         raise GymError("Use the https address. Over http, other people could read your token on the way")
     if u.hostname in ("localhost", "127.0.0.1") and (port or 80) == own_port:
-        raise GymError(f"That is Pulse's own address. If openGym runs on this computer, give it another port with WEB_PORT in its .env file, then enter that one")
+        raise GymError("That is the address of Pulse. Enter the one where you open openGym, for example http://localhost:8080")
     path = re.sub(r"/(api(/.*)?|index\.html)?$", "", u.path)
     return f"{u.scheme}://{u.netloc}{path}"
 

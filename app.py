@@ -1,6 +1,6 @@
 """Pulse: a personal dashboard for your own Oura data.
 
-Run:  python app.py          (real data, http://localhost:8080)
+Run:  python app.py          (real data, http://localhost:8765)
       python app.py --demo   (made-up sample data, no account needed)
 
 Uses only the Python standard library. Python 3.9 or newer.
@@ -12,7 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import gym
 
-PORT = 8080  # must match the redirect URI registered with Oura
+PORT = 8765  # must match the redirect URI registered with Oura
+OLD_PORT = 8080  # Pulse used this one until December 2026
 REDIRECT = f"http://localhost:{PORT}/callback"
 AUTH_URL = os.environ.get("OURA_AUTH_URL", "https://cloud.ouraring.com/oauth/authorize")
 # Newer apps get tokens from the first address; the second is the older one in Oura's docs.
@@ -733,24 +734,24 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"  # on Windows this would let two programs share the port
 
 
-def running():
+def running(port=PORT):
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{PORT}/api/status", timeout=2) as r:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f"http://127.0.0.1:{port}/api/status", timeout=2) as r:
             d = json.loads(r.read())
             return d if "hr_count" in d else None
     except (OSError, ValueError):
         return None
 
 
-def replace_running():
+def replace_running(port=PORT):
     """Ask the copy that is running to stop, and wait until it has."""
-    ask = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/quit", b"{}", {"X-Pulse": "1"})
+    ask = urllib.request.Request(f"http://127.0.0.1:{port}/api/quit", b"{}", {"X-Pulse": "1"})
     try:
         urllib.request.build_opener(urllib.request.ProxyHandler({})).open(ask, timeout=3).close()
     except OSError:
         return False
     for _ in range(40):
-        if not running():
+        if not running(port):
             time.sleep(0.4)
             return True
         time.sleep(0.25)
@@ -771,6 +772,8 @@ def main():
         return
     quiet = a.no_browser or a.startup
     App.build = build()
+    if running(OLD_PORT):
+        replace_running(OLD_PORT)  # two copies must never share one sign-in
     other = running()
     if other and (other.get("build") == App.build and other.get("demo") == a.demo or not replace_running()):
         # Already started, for example at sign-in: just show it.

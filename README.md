@@ -32,7 +32,7 @@ All pictures show made-up sample data.
 python app.py --demo
 ```
 
-It opens http://localhost:8080. On a Mac, use `python3`.
+It opens http://localhost:8765. On a Mac, use `python3`.
 
 ## Start it with a double-click
 
@@ -50,7 +50,7 @@ It puts a Pulse app in Applications, with its own copy of the program. Open it l
 
 You need an Oura account. Gen3 and newer rings also need an active Oura Membership for API access.
 
-1. Create an application at https://cloud.ouraring.com/oauth/applications with the redirect URI `http://localhost:8080/callback`. You can use `http://localhost:8080`, `http://localhost:8080/privacy` and `http://localhost:8080/terms` for the other links.
+1. Create an application at https://cloud.ouraring.com/oauth/applications with the redirect URI `http://localhost:8765/callback`. You can use `http://localhost:8765`, `http://localhost:8765/privacy` and `http://localhost:8765/terms` for the other links.
 2. Run `python app.py`, paste the Client ID and Client Secret, and press "Save and connect". Never share the secret or put it in this repository.
 3. Approve access on Oura's page. Recent days load first, then your older history.
 
@@ -63,7 +63,7 @@ This is optional and needs openGym 1.4.5 or newer on a server this computer can 
 1. In openGym, open Settings, Integrations, API tokens, and make a token. Set Workouts, Plans & routines and Body weight to "See".
 2. In Pulse, open Gym, enter the address where you open openGym and paste the token.
 
-Pulse reads new workouts every 10 minutes and never writes to openGym. The token and your workouts stay in Pulse's private data folder. openGym saves its built-in exercises as numbers, so Pulse downloads the list of names from openGym's public GitHub repository. If openGym runs on this computer too, give it a port other than 8080, because Pulse needs that one.
+Pulse reads new workouts every 10 minutes and never writes to openGym. The token and your workouts stay in Pulse's private data folder. openGym saves its built-in exercises as numbers, so Pulse downloads the list of names from openGym's public GitHub repository.
 
 Volume leaves out body weight and resistance bands. Pulse is not made by openGym.
 
@@ -71,11 +71,11 @@ Volume leaves out body weight and resistance bands. Pulse is not made by openGym
 
 In Settings, under "Start with Windows", press "Turn on". Pulse then starts hidden when you sign in. It adds one entry to your own Windows account, and "Turn off" removes it.
 
-To give it an icon and its own window, open http://localhost:8080 in Edge or Chrome and choose "Install" from the browser menu.
+To give it an icon and its own window, open http://localhost:8765 in Edge or Chrome and choose "Install" from the browser menu.
 
 ## Use it on your phone
 
-With Tailscale on both devices, run `tailscale serve --bg 8080` on the computer and open the https address it prints. Anyone allowed into your Tailscale network can open that address, see your data, and add or remove tags and activities.
+With Tailscale on both devices, run `tailscale serve --bg 8765` on the computer and open the https address it prints. Anyone allowed into your Tailscale network can open that address, see your data, and add or remove tags and activities.
 
 ## Update
 
