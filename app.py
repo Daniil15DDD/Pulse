@@ -10,6 +10,7 @@ import urllib.error, urllib.parse, urllib.request, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import gym
 
 PORT = 8080  # must match the redirect URI registered with Oura
 REDIRECT = f"http://localhost:{PORT}/callback"
@@ -33,7 +34,7 @@ RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PulseForO
 def build():
     """A short fingerprint of this version, so a newer copy can take over from an older one."""
     h = hashlib.sha256()
-    for f in [Path(__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
+    for f in [Path(__file__).resolve(), Path(gym.__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
         h.update(f.name.encode() + f.read_bytes())
     return h.hexdigest()[:12]
 
@@ -84,7 +85,7 @@ def make_mac_app(folder=None):
         res.mkdir(parents=True)
         run.parent.mkdir()
         shutil.copytree(WEB, res / "pulse/web")
-        for f in ("app.py", "demo.py", "LICENSE"):
+        for f in ("app.py", "gym.py", "demo.py", "LICENSE"):
             shutil.copy(me / f, res / "pulse" / f)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Pulse", "CFBundleDisplayName": "Pulse", "CFBundleIdentifier": name, "CFBundleExecutable": "Pulse",
@@ -469,11 +470,20 @@ def daily(store, start, end):
 OWN = {"workout": "my_workout", "enhanced_tag": "my_tag"}
 
 
-def merged(store, kind, start, end):
-    """Oura's items plus the ones added in Pulse, in the same shape."""
+def merged(store, kind, start, end, extra=()):
+    """Oura's items plus the ones added in Pulse or logged in openGym, in the same shape."""
     out = store.docs(kind, start, end)
     if kind in OWN:
         out += store.docs(OWN[kind], start, end)
+        at = lambda d, k: stamp({"timestamp": d[k]}) if d.get(k) else 0
+        for g in extra if kind == "workout" else ():
+            # The same session is often noticed by the ring as well: keep one, with the name from openGym.
+            a, b = at(g, "start_datetime"), at(g, "end_datetime")
+            twin = next((d for d in out if d.get("source") not in ("pulse", "opengym") and min(b, at(d, "end_datetime")) - max(a, at(d, "start_datetime")) > (b - a) * .4), None)
+            if twin:
+                twin["label"] = twin.get("label") or g["label"]
+            else:
+                out.append(g)
         out.sort(key=lambda d: stamp({"timestamp": d.get("start_datetime") or d["start_time"]})
                  if d.get("start_datetime") or d.get("start_time") else 0)
     return out
@@ -568,14 +578,16 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"build": self.build, "demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
                                "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
                                "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
-                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "local": self.local(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
+                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "gym": self.gym.status(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
         if path == "/api/hr":
             return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
         if path == "/api/docs":
             a, b = date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()
-            return self.reply({k: merged(self.store, k, a, b) for k in q["types"].split(",") if k in DOCS})
+            return self.reply({k: merged(self.store, k, a, b, self.gym.as_activities(a, b) if k == "workout" else ()) for k in q["types"].split(",") if k in DOCS})
         if path == "/api/daily":
             return self.reply(daily(self.store, date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()))
+        if path == "/api/gym":
+            return self.reply({**self.gym.status(), **(self.gym.data() if self.gym.on else {})})
         if path == "/api/export":
             return self.export(q)
         if path == "/connect":
@@ -601,21 +613,27 @@ class App(BaseHTTPRequestHandler):
                 for r in db.execute("SELECT * FROM hr WHERE ts>=? AND ts<=? ORDER BY ts",
                                     (int(float(q.get("from", 0))), int(float(q.get("to", 9e10))))):
                     w.writerow([datetime.fromtimestamp(r["ts"]).isoformat(sep=" "), r["bpm"], r["src"]])
+        elif q.get("what") == "gym":
+            safe = lambda v: "'" + v if v[:1] in "=+-@" else v
+            w.writerow(["day", "workout", "exercise", "set", "weight", "reps", "as logged", "warm-up"])
+            for g in self.gym.data()["workouts"] if self.gym.on else ():
+                for e in g["exercises"]:
+                    w.writerows([g["day"], safe(g["name"]), safe(e["name"]), i + 1, x["w"] or "", x["r"] or "", x["t"], "yes" if x.get("warm") else ""] for i, x in enumerate(e["sets"]))
         elif q.get("what") == "log":
             safe = lambda v: "'" + v if v[:1] in "=+-@" else v  # stops a spreadsheet from running a note as a formula
             w.writerow(["day", "type", "name", "start", "end", "effort", "note", "added in"])
             for kind in OWN:
-                for d in merged(self.store, kind, "2000-01-01", "2100-01-01"):
+                for d in merged(self.store, kind, "2000-01-01", "2100-01-01", self.gym.as_activities("2000-01-01", "2100-01-01")):
                     w.writerow([d.get("day") or d.get("start_day"), "activity" if kind == "workout" else "tag",
                                 safe(d.get("label") or d.get("activity") or d.get("custom_name") or d.get("tag_type_code") or ""),
                                 d.get("start_datetime") or d.get("start_time") or "", d.get("end_datetime") or d.get("end_time") or "",
-                                d.get("intensity") or "", safe(d.get("comment") or ""), "Pulse" if d.get("source") == "pulse" else "Oura"])
+                                d.get("intensity") or "", safe(d.get("comment") or ""), {"pulse": "Pulse", "opengym": "openGym"}.get(d.get("source"), "Oura")])
         else:
             rows = daily(self.store, "2000-01-01", "2100-01-01")
             cols = ["day"] + sorted({k for r in rows for k in r} - {"day"})
             w.writerow(cols)
             w.writerows([[r.get(c, "") for c in cols] for r in rows])
-        name = {"heart": "heart-rate.csv", "log": "activities-and-tags.csv"}.get(q.get("what"), "daily.csv")
+        name = {"heart": "heart-rate.csv", "log": "activities-and-tags.csv", "gym": "gym-sets.csv"}.get(q.get("what"), "daily.csv")
         self.reply(out.getvalue(), "text/csv; charset=utf-8", Content_Disposition=f'attachment; filename="{name}"')
 
     def connect(self):
@@ -654,6 +672,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"error": "Not allowed"}, code=403)
         if self.path == "/api/sync":
             self.syncer.wake.set()
+            self.gym.wake.set()
             return self.reply({"ok": True})
         if self.path in ("/api/entry", "/api/forget"):
             try:
@@ -680,6 +699,18 @@ class App(BaseHTTPRequestHandler):
             if not cid or not sec:
                 return self.reply({"error": "Enter both the Client ID and the Client Secret"}, code=400)
             self.settings.update(client_id=cid, client_secret=sec)
+            return self.reply({"ok": True})
+        if self.path == "/api/gym":
+            try:
+                d = json.loads(body)
+                if d.get("off"):
+                    self.gym.disconnect()
+                else:
+                    self.gym.connect(str(d["url"]), str(d["token"]))
+            except gym.GymError as e:
+                return self.reply({"error": str(e)}, code=400)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return self.reply({"error": "Enter both the address and the token"}, code=400)
             return self.reply({"ok": True})
         if self.path == "/api/startup" and WINDOWS:
             on = b"true" in body
@@ -754,6 +785,7 @@ def main():
             f.unlink()
         App.store = Store(folder / "demo.db")
         demo.fill(App.store)
+        (folder / "demo-gym.json").write_text(json.dumps(demo.gym()), "utf-8")
         App.settings = Settings(folder / "demo-settings.json")
         App.settings.update(person={"age": 30, "biological_sex": "female"})
     else:
@@ -762,12 +794,14 @@ def main():
     App.demo = a.demo
     App.oura = Oura(App.settings)
     App.syncer = Syncer(App.oura, App.store, App.settings)
+    App.gym = gym.Gym(App.settings, folder, PORT, a.demo)
     try:
         server = Server(("127.0.0.1", PORT), App)
     except OSError:
         sys.exit(f"Port {PORT} is already in use. Close the other copy of this app (or the program using that port) and try again.")
     if not a.demo:
         App.syncer.start()
+        App.gym.start()
     print(f"Pulse is running at http://localhost:{PORT}\nKeep this window open. Press Ctrl+C to stop.")
     if WINDOWS and not a.demo and startup_command() not in (None, start_command()):
         set_startup(True)  # the folder was moved, so point Windows at the new place

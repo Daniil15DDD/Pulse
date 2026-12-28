@@ -4,16 +4,16 @@ const nightHours = n => ({bed: (+new Date(n.bedtime_start) - midnight(n.day)) / 
 const clockAt = h => clock(midnight(today()) + Math.round(h * 12) / 12 * HOUR);
 const list2 = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 async function coachData() {
-  const end = today(), [rows, near] = await Promise.all([api(`daily?from=${addDays(end, -364)}&to=${end}`), docs('sleep,workout', addDays(end, -75), addDays(end, 1))]), nights = near.sleep.filter(n => !['deleted', 'rest'].includes(n.type));
-  const main = [...new Set(nights.map(n => n.day))].sort().map(x => mainNight(nights.filter(n => n.day === x))).filter(Boolean); return coachRead({rows, main, work: near.workout});
+  const end = today(), [rows, near, gym] = await Promise.all([api(`daily?from=${addDays(end, -364)}&to=${end}`), docs('sleep,workout', addDays(end, -75), addDays(end, 1)), gymMaybe()]), nights = near.sleep.filter(n => !['deleted', 'rest'].includes(n.type));
+  const main = [...new Set(nights.map(n => n.day))].sort().map(x => mainNight(nights.filter(n => n.day === x))).filter(Boolean); return coachRead({rows, main, work: near.workout, gym});
 }
-function coachRead({rows, main, work}) {
+function coachRead({rows, main, work, gym}) {
   const end = today(), by = Object.fromEntries(rows.map(r => [r.day, r])), now = by[end] || {}, past = rows.filter(r => r.day < end).slice(-60), base = {}; for (const k in DIR) base[k] = usual(past, k);
   const z = k => now[k] == null || !base[k] ? null : (now[k] - base[k].m) / base[k].sd, good = k => z(k) == null ? null : z(k) * DIR[k];
   const times = main.filter(n => n.day <= end).slice(-14).map(nightHours), up = median(times.map(t => t.up)), bed = median(times.map(t => t.bed)), eff = (median(past.map(r => r.efficiency).filter(Boolean)) || 88) / 100;
   const goal = up == null ? null : Math.round((up - sleepNeed() / eff) * 12) / 12, jobs = x => work.filter(w => w.day === x), hard = x => jobs(x).some(w => w.intensity === 'hard' || new Date(w.end_datetime) - new Date(w.start_datetime) > 50 * MIN);
   let run = 0; while (run < 10 && jobs(addDays(end, -1 - run)).length) run++;
-  return {rows, by, now, past, base, z, good, main, work, times, up, bed, goal, jobs, hard, run, end};
+  return {rows, by, now, past, base, z, good, main, work, times, up, bed, goal, jobs, hard, run, end, gym};
 }
 /* How ready you look today, from overnight signals compared with your own median */
 function coachToday(c) {
@@ -23,10 +23,10 @@ function coachToday(c) {
   const flip = ['wait', 'off'].includes(felt) ? '' : R < 60 ? 'poor' : felt === 'go' && low < 80 ? 'still' : felt === 'easy' && low >= 80 && R != null ? 'fine' : '', state = flip === 'poor' ? 'easy' : flip ? 'steady' : felt, worst = have.filter(k => c.good(k) < -1).sort((a, b) => c.good(a) - c.good(b)), best = have.filter(k => c.good(k) > 1).sort((a, b) => c.good(b) - c.good(a)), nm = k => METRIC[k].name.replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase()), side = k => c.z(k) > 0 ? 'above' : 'below';
   const title = {wait: 'Waiting for last night', off: 'Take today gently', easy: 'An easier day would suit you', steady: 'A normal day for you', go: 'You look well recovered'}[state];
   const text = {wait: 'Your sleep has not arrived yet. Open the Oura app on your phone so the ring can upload it, then press Update now.', off: 'Your skin temperature and overnight heart rate are both above your usual. That can come with a late night, alcohol, a hot room or an illness starting.', easy: worst.length ? `Your ${list2(worst.slice(0, 2).map(nm))} ${worst.length > 1 ? 'are' : 'is'} worse than your median.` : 'Your overnight numbers are a little worse than your median.', steady: 'Your overnight numbers are close to your own median.' + (worst.length ? ` The one that stands out is your ${nm(worst[0])}, ${side(worst[0])} your usual.` : ''), go: best.length ? `Your ${list2(best.slice(0, 2).map(nm))} ${best.length > 1 ? 'are' : 'is'} better than your median.` : 'Your overnight numbers are better than your median.', poor: `Your readiness is ${R}. Below 60 is low for anyone, so give your body time to recover.`, still: `Better than your usual, but your ${lowName} of ${low} is still only ${low < 70 ? 'low' : 'okay'}.`, fine: `Your ${lowName} is ${low}, which is ${low >= 85 ? 'optimal' : 'good'}. It is a little below your usual, and that is fine.`}[flip || state];
-  const out = [], add = (id, i, t, why, p) => out.push({id, i, t, why, p}), hour = new Date().getHours(), slept = c.now.total_sleep, steps = c.now.steps, aim = ideals().steps?.lo || 8000;
+  const out = [], add = (id, i, t, why, p) => out.push({id, i, t, why, p}), hour = new Date().getHours(), slept = c.now.total_sleep, steps = c.now.steps, aim = ideals().steps?.lo || 8000, plan = c.gym && !c.gym.trained ? list2(planOf(c.gym)) : '';
   if (state === 'off') add('rest', 'readiness_score', 'Skip hard training today', 'Two body signals are raised at once. If you feel unwell, rest, and see a doctor if it does not pass.', 10);
-  else if (state === 'easy') add('light', 'vo2', c.run >= 2 ? 'Make today a rest day' : 'Keep training light', c.run >= 2 ? `You have trained ${c.run} days in a row and your recovery is below your usual.` : 'A walk, stretching or an easy session gives your body room to catch up.', 9);
-  else if (state === 'go' && !c.jobs(c.end).length) add('push', 'activity_score', 'Good day for a harder session', c.run ? 'Your recovery held up after your last workout.' : 'You are recovered and did not train yesterday.', 7);
+  else if (state === 'easy') add('light', 'vo2', plan ? `Go lighter on ${plan}, or move it` : c.run >= 2 ? 'Make today a rest day' : 'Keep training light', c.run >= 2 ? `You have trained ${c.run} days in a row and your recovery is below your usual.` : 'A walk, stretching or an easy session gives your body room to catch up.', 9);
+  else if (state === 'go' && !c.jobs(c.end).length) add('push', 'activity_score', plan ? `Push for a new best on ${plan}` : 'Good day for a harder session', c.run ? 'Your recovery held up after your last workout.' : 'You are recovered and did not train yesterday.', 7);
   else if (state === 'steady' && c.run >= 4) add('break', 'recovery', 'Plan a rest day soon', `You have trained ${c.run} days in a row.`, 6);
   if (c.goal != null && slept != null && slept < sleepLo()) add('bed', 'total_sleep', `Be in bed by about ${clockAt(c.goal)}`, `You slept ${dur(slept)}. You usually get up around ${clockAt(c.up)}, so that gives you about ${hm(sleepNeed())} asleep.`, 8);
   else if (c.goal != null && state !== 'wait') add('keep', 'total_sleep', `Aim for bed around ${clockAt(Math.min(c.bed, c.up - sleepNeed() / .9))}`, `That gives you about ${hm(sleepNeed())} with your usual wake-up time of ${clockAt(c.up)}.`, 3);

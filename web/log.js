@@ -6,7 +6,7 @@ const same = (a, b) => a.toLowerCase() === b.toLowerCase(), iconOf = (kind, name
 /* Both kinds in one list, oldest first */
 async function logItems(a, b = a) {
   const d = await docs('workout,enhanced_tag', a, b);
-  return [...d.workout.map(w => ({kind: 'workout', id: w.id, day: w.day, a: +new Date(w.start_datetime), b: +new Date(w.end_datetime), name: w.label || words(w.activity), effort: w.intensity, note: w.comment || '', own: w.source === 'pulse', kcal: w.calories, km: w.distance})),
+  return [...d.workout.map(w => ({kind: 'workout', id: w.id, day: w.day, a: +new Date(w.start_datetime), b: +new Date(w.end_datetime), name: w.label || words(w.activity), effort: w.intensity, note: w.comment || '', own: w.source === 'pulse', sport: words(w.activity), kcal: w.calories, km: w.distance})),
     ...d.enhanced_tag.map(t => ({kind: 'tag', id: t.id, day: t.start_day, a: t.start_time ? +new Date(t.start_time) : noon(t.start_day), timed: !!t.start_time, name: t.custom_name || words(t.tag_type_code), note: t.comment || '', own: t.source === 'pulse'}))].sort((x, y) => x.a - y.a);
 }
 const logChanged = () => { if (['log', 'home'].includes(page)) document.dispatchEvent(new Event('log')); else if (page !== 'coach') render(true); };
@@ -64,7 +64,7 @@ function tagEffects(items, rows) {
 }
 const effectText = f => `${METRIC[f.k].name} ${METRIC[f.k].fmt(Math.abs(f.d))} ${f.k === 'total_sleep' ? f.d > 0 ? 'more' : 'less' : f.d > 0 ? 'higher' : 'lower'}`;
 const addButtons = () => el('div', {class: 'dates'}, el('button', {class: 'btn', onclick: () => logForm('tag')}, icon('tag', ''), 'Tag'), el('button', {class: 'btn main', onclick: () => logForm('workout')}, icon('plus', ''), 'Activity'));
-const logRow = (x, i = 0) => el('li', {class: x.own ? 'own' : '', style: `--i:${Math.min(i, 12)}`, 'data-id': x.id}, el('span', {class: 'spot ' + x.kind}, icon(iconOf(x.kind, x.name))), el('div', {}, el('strong', {}, x.name), el('span', {}, [x.kind === 'workout' ? `${clock(x.a)}, ${dur((x.b - x.a) / 1e3)}` : x.timed ? clock(x.a) : '', x.effort ? `${x.effort} effort` : '', x.kcal ? `${num(x.kcal)} kcal` : '', x.km ? `${(x.km / 1000).toFixed(1)} km` : ''].filter(Boolean).join(', '), x.note ? el('em', {}, x.note) : null)),
+const logRow = (x, i = 0) => el('li', {class: x.own ? 'own' : '', style: `--i:${Math.min(i, 12)}`, 'data-id': x.id}, el('span', {class: 'spot ' + x.kind}, icon(iconOf(x.kind, x.own ? x.name : x.sport || x.name))), el('div', {}, el('strong', {}, x.name), el('span', {}, [x.kind === 'workout' ? `${clock(x.a)}, ${dur((x.b - x.a) / 1e3)}` : x.timed ? clock(x.a) : '', x.effort ? `${x.effort} effort` : '', x.kcal ? `${num(x.kcal)} kcal` : '', x.km ? `${(x.km / 1000).toFixed(1)} km` : ''].filter(Boolean).join(', '), x.note ? el('em', {}, x.note) : null)),
   el('div', {class: 'does'}, x.kind === 'workout' ? el('button', {class: 'btn', 'aria-label': `Heart rate during ${x.name}`, onclick: () => openHeart(x.a - 10 * MIN, x.b + 10 * MIN)}, icon('heart')) : null, x.own ? el('button', {class: 'btn', 'aria-label': `Edit ${x.name}`, onclick: () => logForm(x.kind, x)}, icon('edit', '')) : el('small', {}, 'Oura')));
 let logDays = 14;
 async function logView() {

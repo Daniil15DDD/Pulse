@@ -98,3 +98,34 @@ def fill(store, days=180):
     with store.open() as db:
         db.executemany("INSERT OR REPLACE INTO hr VALUES(?,?,?)", [(t, *v) for t, v in hr.items()])
         db.execute("INSERT OR REPLACE INTO battery VALUES(?,?,0)", (int(now.timestamp()) - 600, 68))
+
+
+def gym(days=180):
+    """A made-up openGym profile: push, pull and legs on the days the sample data has a workout."""
+    r, today, now = random.Random(11), date.today(), datetime.now().astimezone()
+    lifts = {"bench": ("Barbell bench press", ["chest"], ["triceps", "front delts"], 60), "ohp": ("Overhead press", ["front delts", "side delts"], ["triceps"], 36),
+             "dip": ("Weighted dip", ["chest", "triceps"], ["front delts"], 8), "tri": ("Cable triceps pushdown", ["triceps"], [], 24),
+             "row": ("Barbell row", ["lats", "upper back"], ["biceps", "rear delts"], 52), "pull": ("Lat pulldown", ["lats"], ["biceps"], 50), "curl": ("Dumbbell curl", ["biceps"], ["forearms"], 12),
+             "squat": ("Back squat", ["quads"], ["glutes", "lower back"], 74), "rdl": ("Romanian deadlift", ["hamstrings"], ["glutes", "lower back"], 66), "calf": ("Standing calf raise", ["calves"], [], 60)}
+    routines = [dict(id="push", name="Push day", ex=["bench", "ohp", "dip", "tri"]), dict(id="pull", name="Pull day", ex=["row", "pull", "curl"]), dict(id="legs", name="Leg day", ex=["squat", "rdl", "calf"])]
+    on, workouts, weight = {0: 0, 2: 1, 4: 2}, [], []
+    for i in range(days, -1, -1):
+        d = today - timedelta(days=i)
+        mid = datetime(d.year, d.month, d.day).astimezone()
+        if i % 4 == 0:
+            weight.append(dict(d=d.isoformat(), w=round(68 + (days - i) / 60 + r.gauss(0, .35), 1)))
+        if d.weekday() not in on or i == 0 and now.hour <= 18 or r.random() < .06:
+            continue
+        plan, start = routines[on[d.weekday()]], mid + timedelta(hours=17, minutes=2)
+        form, entries = 1 + math.sin(i / 9) * .025 + r.gauss(0, .012), []
+        for k in plan["ex"]:
+            base = lifts[k][3] * (1 + (days - i) / days * .24) * form
+            step = 1 if base < 20 else 2.5
+            w = round(base / step) * step
+            sets = [dict(w=round(w * .5 / 2.5) * 2.5, r=8, done=True, phase="warmup")] if base > 40 else []
+            sets += [dict(w=w, r=max(4, 9 - n + r.choice([-1, 0, 0, 1])), done=True) for n in range(4 if k in ("bench", "row", "squat") else 3)]
+            entries.append(dict(id=k, sets=sets))
+        workouts.append(dict(id=f"g{i}", d=d.isoformat(), name=plan["name"], routineIds=[plan["id"]], start=start.timestamp() * 1000, end=(start + timedelta(minutes=r.randint(52, 64))).timestamp() * 1000, entries=entries))
+    return dict(unit="kg", weekStart=1, workouts=workouts, bodyweight=weight, targetW=74, week={"1": ["push"], "3": ["pull"], "5": ["legs"]},
+                routines=[dict(p, ex=[dict(id=k, sets=3, reps=8) for k in p["ex"]]) for p in routines],
+                customEx=[dict(id=k, n=n, primaries=a, secondaries=b, mv=2) for k, (n, a, b, _) in lifts.items()])

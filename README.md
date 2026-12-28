@@ -14,6 +14,7 @@ All pictures show made-up sample data.
 - **Home page with widgets** you can drag, remove and add, including a 24 hour heart rate dial.
 - **Red and green that are fair.** 85 and up is green, the low 80s only just, and everything below 80 is red, whatever your usual is. Time asleep follows the Sleep Need you copy from the Oura app: half an hour short is the edge of green, an hour short is red. HRV, lowest heart rate and stress have no fixed scale, so they are compared with your usual.
 - **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
+- **Gym page** if you use [openGym](https://github.com/DuarteSantos8/openGym) on your own server: your plan next to today's readiness, sets for each muscle, strength over time, personal bests, body weight, the ring's heart rate during each workout, and what sleep does to your lifting.
 - **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
 - **Pictures that match your numbers.** Five steps for each score, from clear and bright to dark and rough. The home page follows the time of day too: morning sun, daytime sky, evening mountains and northern lights at night. They move gently, and stay still if your device asks for reduced motion.
 - **Ambient mode** for a second screen: a full screen picture with the time, your heart rate and today's scores.
@@ -21,9 +22,9 @@ All pictures show made-up sample data.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
 - Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
 
-| Assistant | Log | Heart rate | Ideal ranges |
-| --- | --- | --- | --- |
-| ![Assistant](docs/assistant.png) | ![Log](docs/log.png) | ![Heart rate](docs/heart-rate.png) | ![Ideal ranges](docs/ideal-ranges.png) |
+| Assistant | Gym | Log | Heart rate | Ideal ranges |
+| --- | --- | --- | --- | --- |
+| ![Assistant](docs/assistant.png) | ![Gym](docs/gym.png) | ![Log](docs/log.png) | ![Heart rate](docs/heart-rate.png) | ![Ideal ranges](docs/ideal-ranges.png) |
 
 ## Try it with sample data
 
@@ -54,6 +55,17 @@ You need an Oura account. Gen3 and newer rings also need an active Oura Membersh
 3. Approve access on Oura's page. Recent days load first, then your older history.
 
 Oura provides heart rate roughly every 5 minutes, more often during activity. New data arrives after the Oura app on your phone has synced.
+
+## Connect openGym
+
+This is optional and needs openGym 1.4.5 or newer on a server this computer can reach.
+
+1. In openGym, open Settings, Integrations, API tokens, and make a token. Set Workouts, Plans & routines and Body weight to "See".
+2. In Pulse, open Gym, enter the address where you open openGym and paste the token.
+
+Pulse reads new workouts every 10 minutes and never writes to openGym. The token and your workouts stay in Pulse's private data folder. openGym saves its built-in exercises as numbers, so Pulse downloads the list of names from openGym's public GitHub repository. If openGym runs on this computer too, give it a port other than 8080, because Pulse needs that one.
+
+Volume leaves out body weight and resistance bands. Pulse is not made by openGym.
 
 ## Start with Windows
 
