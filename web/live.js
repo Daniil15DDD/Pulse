@@ -17,25 +17,27 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
  else if(kind<4.5){d.y=power*(.0062*sin(p.x*8.+t*.55+p.y*11.)+.0036*sin(p.x*19.-t*.8+p.y*5.));d.x=.0022*sin(p.y*13.+t*.45);g+=.22*(n(vec2(p.x*4.-t*.22,p.y*5.))-.5);}
  else if(kind<5.5){vec2 q=(p-vec2(.72,.52))*vec2(2.2,1.);float r=length(q);g+=.46*sin(r*17.-t*1.25)*smoothstep(.05,.2,r)+.09*sin(t*1.1)*(1.-smoothstep(0.,.12,r));}
  else if(kind<6.5){float s=t*.16*power;d=.0085*vec2(n(p*vec2(5.5,2.5)+vec2(0.,s*3.))-.5,n(p*vec2(5.5,2.5)+vec2(9.,s*3.+4.))-.5)*2.+vec2(.0025*sin(t*.31*power),.005*sin(t*.43*power));g+=.2*(n(vec2(p.x*3.+t*.11,p.y*3.))-.5);}
- else if(kind>7.5&&kind<8.5){vec2 q=(p-vec2(.72,.40))*vec2(2.2,1.);float r=length(q),a=atan(q.y,q.x),up=smoothstep(.80,.70,p.y);g+=up*power*(1.3*smoothstep(.10,.30,r)*(n(vec2(a*5.+r*9.,r*46.-t*.22))-.5)+.25*sin(t*.9)*(1.-smoothstep(0.,.12,r)));}
+ else if(kind>7.5&&kind<8.5){vec2 q=(p-vec2(.72,.40))*vec2(2.2,1.);float r=length(q),a=atan(q.y,q.x),up=smoothstep(.80,.70,p.y);g+=up*power*(1.3*smoothstep(.10,.30,r)*(n(vec2(cos(a)*4.+r*9.,sin(a)*4.+r*46.-t*.22))-.5)+.25*sin(t*.9)*(1.-smoothstep(0.,.12,r)));}
  else if(kind>8.5&&kind<9.5){float up=smoothstep(.52,.30,p.y);d.x=.010*power*up*(n(vec2(p.x*2.5-t*.05,p.y*7.))-.5);g+=power*.34*(n(vec2(p.x*2.6-t*.07,p.y*5.+t*.015))-.5)+.10*sin(t*.35)*(1.-smoothstep(0.,.35,length((p-vec2(.70,.42))*vec2(2.2,1.))));}
  else if(kind>9.5){float up=smoothstep(.66,.60,p.y),y=up>.5?p.y:1.32-p.y;d.x=power*(.010*(n(vec2(p.x*7.+t*.11,y*2.-t*.06))-.5)+(1.-up)*.004*sin(p.y*120.+t*1.4));g+=power*(.75*(n(vec2(p.x*20.-t*.30,y*1.2))-.5)+.45*(n(vec2(p.x*4.+t*.16,y*2.))-.5));}
  else{g+=.75*exp(-pow((p.x+p.y*.28-(fract(t*.075)*1.9-.3))/.09,2.))-.05;d.x=.0012*sin(t*.5+p.y*4.);}
- vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;gl_FragColor=vec4(c*max(g,.2),1.);}`;
+ vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;c*=max(g,.2);vec2 q=gl_FragCoord.xy;float s=h(q)+h(q+71.3)-1.,l=dot(c,vec3(.33));gl_FragColor=vec4(c+s*(.012+.022*sqrt(l*(1.2-l))),1.);}`;
 const livePic = name => {
   const img = el('img', {src: `art/${name}.webp`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
   let gl = null, on = false, raf = 0, last = 0, at = Math.random() * 40, put = null;
   const canvas = el('canvas');
+  // Scale the picture down once, properly, to the size it is shown at
+  const fit = im => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c; };
   const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   const start = async () => {
     const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp`) : null]); if (!box.isConnected) return;
     // Only as many pixels as this spot on the screen can show
-    canvas.width = Math.round(Math.min(a.naturalWidth, Math.max(700, box.offsetWidth, box.offsetHeight * 2.2) * Math.min(devicePixelRatio || 1, 1.5))); canvas.height = Math.round(canvas.width / 2.2);
+    canvas.width = Math.round(Math.min(a.naturalWidth, Math.max(700, box.offsetWidth, box.offsetHeight * 2.2) * Math.min(devicePixelRatio || 1, 2))); canvas.height = Math.round(canvas.width / 2.2);
     const g = canvas.getContext('webgl', {alpha: false, antialias: false, powerPreference: 'low-power'}); if (!g) return;
     const make = (kind, code) => { const s = g.createShader(kind); g.shaderSource(s, code); g.compileShader(s); return s; }, pr = g.createProgram();
     g.attachShader(pr, make(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 p;void main(){p=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}')); g.attachShader(pr, make(g.FRAGMENT_SHADER, liveCode)); g.linkProgram(pr); if (!g.getProgramParameter(pr, g.LINK_STATUS)) return;
     g.useProgram(pr); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); const spot = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(spot); g.vertexAttribPointer(spot, 2, g.FLOAT, false, 0, 0);
-    [a, b].forEach((im, i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, g.createTexture()); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); im ? g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, im) : g.texImage2D(g.TEXTURE_2D, 0, g.RGB, 1, 1, 0, g.RGB, g.UNSIGNED_BYTE, new Uint8Array(3)); });
+    [a, b].forEach((im, i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, g.createTexture()); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); im ? g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, i ? im : fit(im)) : g.texImage2D(g.TEXTURE_2D, 0, g.RGB, 1, 1, 0, g.RGB, g.UNSIGNED_BYTE, new Uint8Array(3)); });
     put = n => g.getUniformLocation(pr, n); const u = {t: put('t')}; g.uniform1i(put('pic'), 0); g.uniform1i(put('mask'), 1); g.uniform1f(put('kind'), set[0]); g.uniform1f(put('power'), set[1]); const beat = put('beat'); g.viewport(0, 0, canvas.width, canvas.height); gl = g; put = u.t;
     canvas.addEventListener('webglcontextlost', () => { canvas.remove(); stop(); eye.disconnect(); });
     gl.beatAt = beat; frame(performance.now()); canvas.className = 'live'; box.append(canvas); if (on) run();

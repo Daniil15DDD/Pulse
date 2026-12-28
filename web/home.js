@@ -86,15 +86,15 @@ const WIDGETS = {
   hrv: {name: 'HRV', size: 's', tint: 'ready', icon: 'wave', go: 'trends', metric: 'hrv', body: d => usualBand(d, 'hrv')},
   steps: {name: 'Steps', size: 's', tint: 'active', icon: 'steps', go: 'activity', body: d => { const v = d.now.steps || 0, g = ideals().steps?.lo || 8000, bar = el('i', {style: 'width:0'}); requestAnimationFrame(() => requestAnimationFrame(() => bar.style.width = Math.min(100, v / g * 100) + '%'));
     return [el('strong', {class: 'num'}, count(v)), el('div', {class: 'meter thick', style: '--c:var(--active)'}, bar), el('small', {}, v >= g ? `Past ${num(g)} today` : `${num(g - v)} to go for ${num(g)}`)]; }},
-  streak: {name: 'Streaks', size: 's', tint: 'active', icon: 'flame', body: d => { const run = (k, ok) => { let n = 0; for (let i = d.rows.length - 1; i >= 0; i--) { const r = d.rows[i]; if (r.day === today() && !(r[k] != null && ok(r[k]))) continue; if (r[k] != null && ok(r[k]) && (i === d.rows.length - 1 || d.rows[i + 1].day === addDays(r.day, 1))) n++; else break; } return n; }, a = run('total_sleep', v => v >= 25200), b = run('steps', v => v >= (ideals().steps?.lo || 8000));
-    const one = (n, ic, t) => el('div', {class: 'streak'}, icon(ic), el('strong', {}, count(n, x => String(Math.round(x)))), el('small', {}, `${n === 1 ? 'day' : 'days'} ${t}`)); return [one(a, 'sleep', 'of 7h+ sleep'), one(b, 'steps', `of ${num((ideals().steps?.lo || 8000) / 1000)}k+ steps`)]; }},
+  streak: {name: 'Streaks', size: 's', tint: 'active', icon: 'flame', body: d => { const run = (k, ok) => { let n = 0; for (let i = d.rows.length - 1; i >= 0; i--) { const r = d.rows[i]; if (r.day === today() && !(r[k] != null && ok(r[k]))) continue; if (r[k] != null && ok(r[k]) && (i === d.rows.length - 1 || d.rows[i + 1].day === addDays(r.day, 1))) n++; else break; } return n; }, a = run('total_sleep', v => v >= sleepLo()), b = run('steps', v => v >= (ideals().steps?.lo || 8000));
+    const one = (n, ic, t) => el('div', {class: 'streak'}, icon(ic), el('strong', {}, count(n, x => String(Math.round(x)))), el('small', {}, `${n === 1 ? 'day' : 'days'} ${t}`)); return [one(a, 'sleep', `of ${hm(sleepNeed() - .5)}+ sleep`), one(b, 'steps', `of ${num((ideals().steps?.lo || 8000) / 1000)}k+ steps`)]; }},
   stress: {name: 'Stress and recovery', size: 's', tint: 'heart', icon: 'stress', go: 'body', body: d => { const s = d.now.stress, r = d.now.recovery; if (s == null && r == null) return el('p', {class: 'empty'}, 'No stress data yet today.');
     const t = (s || 0) + (r || 0) || 1; return [el('div', {class: 'split'}, el('i', {style: `flex:${(s || 0) / t + .001};background:var(--heart)`}), el('i', {style: `flex:${(r || 0) / t + .001};background:var(--ready)`})), el('div', {class: 'pair'}, el('div', {}, el('strong', {}, dur(s || 0)), el('small', {}, 'Stressed')), el('div', {}, el('strong', {}, dur(r || 0)), el('small', {}, 'Recovering')))]; }},
   temp: {name: 'Skin temperature', size: 's', tint: 'heart', icon: 'temp', go: 'readiness', body: d => usualBand(d, 'temp', v => signed(v, 1) + '°')},
   week: {name: 'Your week', size: 'l', tint: 'sleep', icon: 'list', go: 'history', body: d => { const base = Object.fromEntries(COLS.map(([k]) => [k, usual(d.rows.slice(-90), k)])), days = Array.from({length: 7}, (_, i) => addDays(today(), -i));
     return el('div', {class: 'tablebox'}, el('table', {class: 'heat'}, el('thead', {}, el('tr', {}, el('th', {}, 'Day'), COLS.map(([k, n]) => el('th', {}, badge(k), el('span', {}, n))))), el('tbody', {}, days.map((x, i) => { const r = d.by[x] || {}; return el('tr', {class: 'go', style: `animation-delay:${i * 45}ms`, onclick: () => openDay(x)}, el('td', {}, el('a', {href: '#day', onclick: e => { e.preventDefault(); e.stopPropagation(); openDay(x); }}, dayName(x))), COLS.map(([k]) => heatCell(k, r[k], base[k], x === today() && OPEN.includes(k)))); })))); }},
   nights: {name: 'Last 7 nights', size: 'm', tint: 'sleep', icon: 'sleep', go: 'sleep', body: d => { const rows = Array.from({length: 7}, (_, i) => addDays(today(), i - 6)).map(x => { const r = d.by[x] || {}; return {day: x, page: 'sleep', label: new Date(x + 'T12:00').toLocaleDateString([], {weekday: 'short'}), tip: [r.total_sleep ? dur(r.total_sleep) : 'No data', dayName(x, true), r.deep != null ? `Deep ${dur(r.deep)}, REM ${dur(r.rem)}` : ''], parts: r.total_sleep ? [{v: r.rem || 0, color: 'var(--s3)'}, {v: r.light || 0, color: 'var(--s2)'}, {v: r.deep || 0, color: 'var(--s1)'}] : []}; });
-    return [columns(rows, {max: 36000, line: 25200}), el('div', {class: 'legend'}, [['REM', 3], ['Light', 2], ['Deep', 1]].map(([n, i]) => el('span', {}, el('i', {style: `--c:var(--s${i})`}), n)), el('span', {}, el('i', {class: 'dash'}), '7 hours'))]; }},
+    return [columns(rows, {max: 36000, line: sleepNeed() * 3600}), el('div', {class: 'legend'}, [['REM', 3], ['Light', 2], ['Deep', 1]].map(([n, i]) => el('span', {}, el('i', {style: `--c:var(--s${i})`}), n)), el('span', {}, el('i', {class: 'dash'}), `${hm(sleepNeed())} need`))]; }},
   bedtime: {name: 'Bedtime rhythm', size: 'm', tint: 'sleep', icon: 'bed', go: 'sleep', body: d => { const list = d.main.slice(-14); if (list.length < 2) return el('p', {class: 'empty'}, 'Needs a few nights of sleep.');
     const hour = (t, day) => (+new Date(t) - midnight(day)) / HOUR, a = list.map(n => hour(n.bedtime_start, n.day)), b = list.map(n => hour(n.bedtime_end, n.day)), lo = Math.floor(Math.min(...a)), hi = Math.ceil(Math.max(...b)), m = mean(a), off = mean(a.map(x => Math.abs(x - m))) * 60;
     const time = h => clock(midnight(today()) + h * HOUR);
@@ -199,16 +199,22 @@ async function nightTable() {
   const list = (await docs('sleep,daily_sleep', addDays(day, -13), day)), days = [...new Set(list.sleep.map(n => n.day))].sort().reverse();
   return panel('Last 14 nights', 'Press a night to open it', el('div', {class: 'tablebox'}, el('table', {class: 'heat nightly'}, el('thead', {}, el('tr', {}, ['Night', 'Stages', 'Asleep', 'HRV', 'Low HR', 'Score'].map(t => el('th', {}, t)))), el('tbody', {}, days.map((x, i) => { const n = mainNight(list.sleep.filter(q => q.day === x)); if (!n) return null; const p = [n.awake_time, n.rem_sleep_duration, n.light_sleep_duration, n.deep_sleep_duration]; return el('tr', {class: 'go', style: `animation-delay:${i * 35}ms`, onclick: () => openDay(x, 'sleep')}, el('td', {}, el('a', {href: '#sleep', onclick: e => { e.preventDefault(); e.stopPropagation(); openDay(x, 'sleep'); }}, dayName(x, true))), el('td', {}, el('div', {class: 'stack', style: `width:${Math.min(100, (n.time_in_bed || 0) / 360)}%`}, p.map((v, j) => el('i', {style: `--c:var(--s${4 - j});flex:${v || 0}`})))), heatCell('total_sleep', n.total_sleep_duration, ctx.base.total_sleep), heatCell('hrv', n.average_hrv, ctx.base.hrv), heatCell('rhr', n.lowest_heart_rate, ctx.base.rhr), heatCell('sleep_score', list.daily_sleep.find(q => q.day === x)?.score, ctx.base.sleep_score)); })))));
 }
+/* Hours and minutes you need each night. Everything about sleep time follows it. */
+function needPicker(done) {
+  const now = Math.round(sleepNeed() * 12) * 5, box = (label, list, v, unit) => el('select', {'aria-label': label}, list.map(n => el('option', {value: n, selected: n === v}, `${n}${unit}`)));
+  const h = box('Sleep need, hours', [5, 6, 7, 8, 9, 10, 11], Math.floor(now / 60), ' h'), m = box('Sleep need, minutes', Array.from({length: 12}, (_, i) => i * 5), now % 60, ' min'), save = () => { store.set('need', String(+h.value + m.value / 60)); done(); };
+  h.addEventListener('change', save); m.addEventListener('change', save); return el('span', {class: 'field needs'}, h, m);
+}
 /* Sleep debt: how much less than your need you slept over the last 14 nights, naps included. Longer nights pay it back. */
 async function sleepDebt() {
-  const span = 14, all = (await docs('sleep', addDays(day, -42), day)).sleep.filter(n => !['deleted', 'rest'].includes(n.type)), slept = {}, age = profile().age, g = ideals().total_sleep;
+  const span = 14, all = (await docs('sleep', addDays(day, -42), day)).sleep.filter(n => !['deleted', 'rest'].includes(n.type)), slept = {};
   for (const n of all) if (n.total_sleep_duration) slept[n.day] = (slept[n.day] || 0) + n.total_sleep_duration;
-  let need = +store.get('need') || (g ? (g.lo + g.hi) / 7200 : age ? 9 : 8);
+  let need = sleepNeed();
   const owed = d => { let sum = 0, n = 0; for (let i = 0; i < span; i++) { const v = slept[addDays(d, -i)]; if (v) { sum += need * 3600 - v; n++; } } return n < 7 ? null : {v: Math.max(0, sum), n}; };
-  const box = el('div', {class: 'debt'}), name = h => dur(h * 3600).replace(' 00m', ''), opts = [...new Set([7, 7.5, 8, 8.5, 9, need])].sort((a, b) => a - b);
-  const pick = segmented('Sleep you need per night', opts.map(h => [String(h).replace('.5', '½') + 'h', String(h)]), v => { need = +v; store.set('need', v); fill(); });
+  const box = el('div', {class: 'debt'}), name = hm;
+  const pick = needPicker(() => { need = sleepNeed(); render(true); });
   const fill = () => {
-    pick.set(String(need)); const now = owed(day), week = owed(addDays(day, -7)), d = now && week ? now.v - week.v : null, flat = d != null && Math.abs(d) < 1800;
+    const now = owed(day), week = owed(addDays(day, -7)), d = now && week ? now.v - week.v : null, flat = d != null && Math.abs(d) < 1800;
     if (!now) return box.replaceChildren(el('p', {class: 'empty', style: 'grid-column:1/-1'}, 'This needs at least 7 nights from the last two weeks.'));
     const line = Array.from({length: 30}, (_, i) => { const x = addDays(day, i - 29); return {x: noon(x), y: owed(x)?.v ?? null}; });
     box.replaceChildren(
@@ -217,7 +223,7 @@ async function sleepDebt() {
       el('div', {}, el('h3', {}, `Each night against ${name(need)}`), nightBalance(Array.from({length: span}, (_, i) => { const x = addDays(day, i - span + 1); return {day: x, v: slept[x] ? slept[x] - need * 3600 : null, slept: slept[x]}; }))),
       el('div', {}, el('h3', {}, 'Debt over the last 30 days'), plot(line, {domain: [line[0].x, line[29].x], color: 'var(--sleep)', join: true, label: 'Sleep debt, last 30 days', fmt: v => v < 900 ? 'No debt' : dur(v), tick: hrs, unit: 3600, height: 176, pad: 1800, base: 0, empty: 'The line appears after 7 nights.'})));
   };
-  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, 'Pulse works this out from your nights and naps, so it can differ from the Oura app. Most adults need 7 to 9 hours.'));
+  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, 'For the best match, copy your own number from the Oura app: open Sleep Health and look for Sleep Need. The colours for your sleep follow it too.'));
 }
 /* One bar per night: up for longer than you need, down for shorter */
 function nightBalance(list) {

@@ -279,10 +279,8 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 /* Sleep debt */
 .debt{display:grid;grid-template-columns:minmax(13rem,.8fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:1.8rem;align-items:start}.debt .now{font-size:3rem;font-weight:400;letter-spacing:-.045em;line-height:1.05;margin:0 0 .7rem}.debt .tag{margin-bottom:.9rem}.debt h3{font-size:.875rem;font-weight:500;color:var(--soft);margin:0 0 .5rem}.debt p{margin:0 0 .6rem}.need{display:flex;align-items:center;gap:.7rem}.need .seg button{min-height:2.1rem;padding:0 .6rem;font-size:.875rem}
 @media(max-width:1180px){.debt{grid-template-columns:repeat(2,minmax(0,1fr))}.debt>:first-child{grid-column:1/-1}}@media(max-width:760px){.debt{grid-template-columns:minmax(0,1fr);gap:1.3rem}.need{width:100%}.need .seg{flex:1}}
-/* Large screens: the page uses the whole width instead of growing longer */
-@media(min-width:1500px){main{max-width:none}.scene .over{min-height:18rem}
-.grid{grid-template-columns:repeat(6,minmax(0,1fr))}.tile.cover,.tile.bare,.tile.cal2{grid-column:span 4}.tile[data-w=log]{grid-row:span 2}.ranges{grid-template-columns:repeat(3,minmax(0,1fr))}
-main[data-page=settings]{max-width:96rem}.banner{max-width:none}p.soft{max-width:90ch}}
-@media(min-width:2100px){main{padding-inline:3rem}.head::before{inset-inline:-3rem}.scene .over{min-height:25rem}
-.grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:12rem}.ranges{grid-template-columns:repeat(5,minmax(0,1fr))}.debt{grid-template-columns:minmax(16rem,.6fr) minmax(0,1.2fr) minmax(0,1.2fr)}main[data-page=settings]{max-width:110rem}}
+/* Large screens: the page uses the whole width instead of growing longer. Laptops keep the simple four column page. */
+@media(min-width:2100px){main{max-width:none;padding-inline:3rem}.head::before{inset-inline:-3rem}.scene .over{min-height:25rem}
+.grid{grid-template-columns:repeat(8,minmax(0,1fr));grid-auto-rows:12rem}.tile.cover,.tile.bare,.tile.cal2{grid-column:span 4}.tile[data-w=log]{grid-row:span 2}.ranges{grid-template-columns:repeat(5,minmax(0,1fr))}.debt{grid-template-columns:minmax(16rem,.6fr) minmax(0,1.2fr) minmax(0,1.2fr)}.banner{max-width:none}p.soft{max-width:90ch}main[data-page=settings]{max-width:110rem}}
 @media(min-width:2900px){html{font-size:118%}}@media(min-width:3600px){html{font-size:140%}}
+.needs{display:inline-flex;gap:.4rem}.needs select{min-height:2.4rem;width:auto}
