@@ -5,7 +5,7 @@ Run:  python app.py          (real data, http://localhost:8765)
 
 Uses only the Python standard library. Python 3.9 or newer.
 """
-import argparse, csv, hashlib, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time
+import argparse, csv, hashlib, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time, traceback
 import urllib.error, urllib.parse, urllib.request, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -570,6 +570,18 @@ class App(BaseHTTPRequestHandler):
             self.reply({"error": f"Bad request: {e}"}, code=400)
         except (BrokenPipeError, ConnectionError):
             pass
+        except Exception as e:
+            self.broke(e)
+
+    def broke(self, e):
+        """Say what went wrong and note it down, so the page never looks as if Pulse had stopped."""
+        text = traceback.format_exc()
+        print(text, file=sys.stderr)
+        try:
+            (data_dir() / "last-error.txt").write_text(f"{datetime.now():%Y-%m-%d %H:%M} {self.command} {urllib.parse.urlsplit(self.path).path}\n{text}", "utf-8")
+            self.reply({"error": f"Something went wrong inside Pulse: {type(e).__name__}, line {traceback.extract_tb(e.__traceback__)[-1].lineno}"}, code=500)
+        except OSError:
+            pass
 
     def route(self, path, q):
         if path == "/api/status":
@@ -666,6 +678,14 @@ class App(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
+        try:
+            self.act()
+        except (BrokenPipeError, ConnectionError):
+            pass
+        except Exception as e:
+            self.broke(e)
+
+    def act(self):
         size = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(size) if 0 < size < 10000 else b""
         # Another website cannot send this header without permission, which it never gets.

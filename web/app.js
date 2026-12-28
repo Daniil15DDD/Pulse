@@ -17,7 +17,7 @@ let status = {}, day = today(), page = '', run = 0, trend = {metric: 'hrv', seco
 async function api(path, post) {
   let r;
   try { r = await fetch('/api/' + path, post ? {method: 'POST', headers: {'X-Pulse': '1'}, body: JSON.stringify(post)} : {}); }
-  catch { throw new Error('The app is not running. Start it again on your computer, then reload this page.'); }
+  catch { throw new Error(`This page cannot reach Pulse at ${location.host}. Start Pulse again on your computer. If it opens at another address, close this tab.`); }
   const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d;
 }
 const docs = (types, a, b = a) => api(`docs?types=${types}&from=${a}&to=${b}`);

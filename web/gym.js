@@ -49,7 +49,7 @@ function gymConnect() {
   const save = async e => { e.preventDefault(); note.textContent = ''; go.disabled = true; go.textContent = 'Connecting'; try { await api('gym', {url: url.value, token: key.value}); key.value = ''; await poll(); await gymData(true); render(true); } catch (x) { note.textContent = x.message.replace(/([^.])$/, '$1.'); } go.disabled = false; go.textContent = 'Connect'; };
   return panel('Connect openGym', '', el('p', {class: 'soft'}, 'Pulse can read your workouts from your own openGym server and show them next to your sleep and recovery.'),
     el('ol', {}, el('li', {}, 'In openGym, open Settings, Integrations, API tokens, and make a token called Pulse.'), el('li', {}, 'Set Workouts, Plans & routines and Body weight to “See”. Pulse never needs more than that.'), el('li', {}, 'Copy the token here. It is saved only on this computer.')),
-    el('form', {onsubmit: save, style: 'display:grid;gap:14px;max-width:460px'}, el('label', {class: 'field'}, 'Address where you open openGym', url), el('label', {class: 'field'}, 'Token', key), note, el('div', {}, go)));
+    el('form', {onsubmit: save, style: 'display:grid;gap:14px;max-width:460px'}, el('label', {class: 'field'}, 'openGym address (the one you open in your browser to use openGym)', url), el('label', {class: 'field'}, 'Token', key), note, el('div', {}, go)));
 }
 function gymSettings() {
   const g = status.gym || {}; if (status.demo) return null; if (!g.on) return gymConnect(); const left = g.ends ? Math.ceil((g.ends * 1e3 - Date.now()) / DAY) : null;

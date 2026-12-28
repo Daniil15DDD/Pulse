@@ -121,7 +121,7 @@ def read_names(text):
 # ---------- from openGym's document to what Pulse shows ----------
 
 num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) or isinstance(v, str) and re.fullmatch(r"\s*-?\d+(\.\d+)?\s*", v) else 0.0
-items = lambda v: [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+items = lambda v: [x for x in v if isinstance(x, dict) and isinstance(x.get("id"), (str, int, type(None)))] if isinstance(v, list) else []
 table = lambda v: v if isinstance(v, dict) else {}
 DAY = re.compile(r"\d{4}-\d\d-\d\d")
 trim = lambda v: int(v) if v == int(v) else round(v, 2)
@@ -206,6 +206,7 @@ def plan_for(S, day, today):
     pick = table(S.get("dayPlan")).get(day)
     if pick == "rest":
         return []
+    pick = pick if isinstance(pick, str) else None
     q = table(S.get("queue"))
     line = [i for i in dict.fromkeys(x for x in q.get("ids") or [] if isinstance(x, str)) if i in known] if isinstance(q.get("ids"), list) else []
     since = num(q.get("since"))
@@ -229,7 +230,7 @@ def plan_for(S, day, today):
         return [pick]
     weekday = str((date.fromisoformat(day).weekday() + 1) % 7)
     own = table(S.get("week")).get(weekday) or []
-    own = [i for i in (own if isinstance(own, list) else [own]) if i in known]
+    own = [i for i in (own if isinstance(own, list) else [own]) if isinstance(i, str) and i in known]
     rot = table(S.get("rotation"))
     if rot.get("id") and isinstance(rot.get("sequence"), list) and (q.get("rotationId") == rot["id"] if line else S.get("scheduleMode") == "rotation"):
         own = [i for i in own if i not in rot["sequence"]]
@@ -244,7 +245,7 @@ def plan_for(S, day, today):
             pick = None
     if pick in line and day >= today:
         return [pick] + [i for i in own if i not in line]
-    pinned = {v for d, v in table(S.get("dayPlan")).items() if d >= today and d != day}
+    pinned = {v for d, v in table(S.get("dayPlan")).items() if isinstance(v, str) and d >= today and d != day}
     if day == max(today, starts):
         nxt = next((i for i in line if i not in pinned and not finished(i)), None)
         return ([nxt] if nxt else []) + [i for i in own if i not in line]
@@ -254,7 +255,7 @@ def plan_for(S, day, today):
 def summary(S, names, today=None):
     """Everything the Gym page needs, in one plain shape."""
     today = today or date.today().isoformat()
-    unit, formula = "lb" if S.get("unit") == "lb" else "kg", S.get("oneRmFormula")
+    unit, formula = "lb" if S.get("unit") == "lb" else "kg", str(S.get("oneRmFormula"))
     known = {**names, **{e["id"]: e for e in items(S.get("customEx")) if e.get("id")}}
     unknown, best, out = set(), {}, []
     def about(e):
