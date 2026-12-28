@@ -70,10 +70,10 @@ function columns(rows, {max, line, fmt, gap = 5} = {}) {
     const b = el('button', {'aria-label': `${r.tip[0]}, ${r.tip.slice(1).join(', ')}`, onclick: () => openDay(r.day, r.page)}, el('span', {class: 'bar', style: `height:${sum / top * 100}%;animation-delay:${i * 35}ms`}, r.parts.map(p => el('i', {style: `flex:${p.v};background:${p.color}`}))), el('em', {}, r.label));
     b.addEventListener('pointermove', e => tip.show(e.clientX, e.clientY, ...r.tip)); b.addEventListener('pointerleave', tip.hide); return b; }));
 }
-/* Table cell tinted by how the number compares with your usual or the ideal range */
+/* Table cell tinted by how good the number is */
 function heatCell(k, v, base, live) {
   if (v == null) return el('td', {class: 'none'}, '-');
-  const t = live ? 0 : versus(k, v, base);
+  const t = live ? 0 : quality(k, v, base);
   return el('td', {style: Math.abs(t) >= .1 ? `background:${mix(`var(${t > 0 ? '--better' : '--worse'})`, 10 + Math.abs(t) * 48)}` : null, title: base && !live ? apart(k, v, base) : null}, METRIC[k].short ? METRIC[k].short(v) : METRIC[k].fmt(v));
 }
 const COLS = [['sleep_score', 'Sleep'], ['readiness_score', 'Ready'], ['activity_score', 'Active'], ['total_sleep', 'Asleep'], ['hrv', 'HRV'], ['rhr', 'Low HR'], ['steps', 'Steps']];
@@ -111,7 +111,7 @@ const WIDGETS = {
   log: {name: 'Tag your day', size: 'm', tint: 'ready', icon: 'log', go: 'log', body: () => logTile()},
   explore: {name: 'Explore', size: 'w bare', tint: 'ready', icon: 'eye', body: d => exploreTile(d)},
   coach: {name: 'Assistant', size: 'w cover', tint: 'ready', icon: 'coach', go: 'coach', body: d => coachTile(d)},
-  calendar: {name: 'Calendar', size: 'w cal2', tint: 'sleep', icon: 'today', note: 'Red to green, against your own median', body: d => calendar(d)},
+  calendar: {name: 'Calendar', size: 'w cal2', tint: 'sleep', icon: 'today', note: 'Green is good, red is low', body: d => calendar(d)},
   spo2: {name: 'Blood oxygen', size: 's', tint: 'air', icon: 'drop', go: 'body', body: d => usualBand(d, 'spo2', v => v.toFixed(1) + '%')},
   breath: {name: 'Breathing rate', size: 's', tint: 'air', icon: 'wind', go: 'body', body: d => usualBand(d, 'breath', v => v.toFixed(1))},
   rhr: {name: 'Lowest heart rate', size: 's', tint: 'heart', icon: 'heart', go: 'readiness', body: d => usualBand(d, 'rhr', v => Math.round(v) + ' bpm')},
@@ -192,7 +192,7 @@ async function historyView() {
       box.replaceChildren(el('div', {class: 'tablebox tall'}, el('table', {class: 'heat'}, el('thead', {}, el('tr', {}, th('day', 'Day'), all.map(([k, n]) => th(k, n)))), el('tbody', {}, el('tr', {class: 'avg'}, el('td', {}, 'Average'), all.map(([k]) => el('td', {}, av(k)))), rows.map((r, i) => el('tr', {class: 'go', style: `animation-delay:${Math.min(i, 20) * 22}ms`, onclick: () => openDay(r.day)}, el('td', {}, el('a', {href: '#day', onclick: e => { e.preventDefault(); e.stopPropagation(); openDay(r.day); }}, dayName(r.day, true))), all.map(([k]) => heatCell(k, r[k], base[k], r.day === today() && OPEN.includes(k))))))))); };
     show(); };
   await fill();
-  return [head('History', false), status.first_day ? banner('history', count(Math.round((noon(today()) - noon(status.first_day)) / DAY) + 1), 'days', `Of sleep, recovery and movement, since ${new Date(status.first_day + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})}.`) : null, el('div', {class: 'tools'}, seg), el('section', {class: 'panel flush'}, box), el('p', {class: 'soft small'}, el('span', {class: 'key', style: '--c:var(--better)'}), 'Better than your own median ', el('span', {class: 'key', style: '--c:var(--worse)'}), 'Worse than your own median'), el('p', {class: 'soft small'}, 'Press a heading to sort, or a day to open it.')];
+  return [head('History', false), status.first_day ? banner('history', count(Math.round((noon(today()) - noon(status.first_day)) / DAY) + 1), 'days', `Of sleep, recovery and movement, since ${new Date(status.first_day + 'T12:00').toLocaleDateString([], {day: 'numeric', month: 'long', year: 'numeric'})}.`) : null, el('div', {class: 'tools'}, seg), el('section', {class: 'panel flush'}, box), el('p', {class: 'soft small'}, el('span', {class: 'key', style: '--c:var(--better)'}), 'Good ', el('span', {class: 'key', style: '--c:var(--worse)'}), 'Low. Heart rate, HRV and stress have no fixed scale, so they are compared with your usual'), el('p', {class: 'soft small'}, 'Press a heading to sort, or a day to open it.')];
 }
 /* Recent nights with their stages drawn as a bar */
 async function nightTable() {

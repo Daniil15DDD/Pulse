@@ -20,11 +20,15 @@ function picker(label, options, value, choose) {
   button.addEventListener('click', () => menu ? close(true) : open()); face(); return button;
 }
 
-/* Red to green, by how far a day is from your own median */
+/* Red to green, from quality() */
 const tone = t => Math.abs(t) < .1 ? 'var(--even)' : `color-mix(in oklab, var(${t > 0 ? '--better' : '--worse'}) ${Math.round(22 + Math.abs(t) * 78)}%, var(--even))`;
 const apart = (k, v, base) => { const d = v - base.m; return Math.abs(d) < (STEP[k] || 0) / 2 ? 'Same as your median' : `${METRIC[k].fmt(Math.abs(d))} ${d > 0 ? 'above' : 'below'} your median`; };
-/* Tag comparing one number with your median */
-function versusTag(k, v, base) { if (v == null || !base) return null; const t = versus(k, v, base), d = v - base.m; return el('span', {class: 'tag ' + (Math.abs(t) < .3 ? 'plain' : t > 0 ? 'good' : 'watch')}, icon(Math.abs(d) < (STEP[k] || 0) / 2 ? 'plain' : d > 0 ? 'up' : 'dn'), apart(k, v, base)); }
+/* Tag for one number: the colour says if it is good, the text how it compares with your median */
+function versusTag(k, v, base) {
+  const fixed = worth(k, v), score = k.endsWith('_score'); if (v == null || !base && fixed == null) return null;
+  const q = quality(k, v, base), d = base ? v - base.m : 0, name = score ? grade(v) : fixed == null ? '' : judge(k, v, base)?.text, by = base ? apart(k, v, base) : '';
+  return el('span', {class: 'tag ' + (Math.abs(q) < .1 ? 'plain' : q > 0 ? 'good' : 'watch')}, icon(!base || Math.abs(d) < (STEP[k] || 0) / 2 ? 'plain' : d > 0 ? 'up' : 'dn'), name && by ? `${name}, ${by[0].toLowerCase() + by.slice(1)}` : name || by);
+}
 
 const CAL = [['sleep_score', 'Sleep'], ['readiness_score', 'Readiness'], ['activity_score', 'Activity'], ['total_sleep', 'Asleep'], ['hrv', 'HRV'], ['rhr', 'Low HR'], ['steps', 'Steps'], ['stress', 'Stress']];
 function calendar(d) {
@@ -43,12 +47,12 @@ function calendar(d) {
   const paint = () => {
     chips.set(k); const on = chips.querySelector('[aria-pressed=true]'); if (on && chips.scrollWidth > chips.clientWidth) chips.scrollTo({left: on.offsetLeft - chips.clientWidth / 2 + on.offsetWidth / 2, behavior: calm() ? 'auto' : 'smooth'});
     base = usual(d.rows.filter(r => r.day !== today() || !OPEN.includes(k)), k);
-    cells.forEach((c, i) => { const v = d.by[days[i]]?.[k], live = days[i] === today() && OPEN.includes(k); c.classList.toggle('blank', v == null); c.style.backgroundColor = v == null ? '' : live || !base ? 'var(--even)' : tone(versus(k, v, base)); });
-    key.replaceChildren('Worse', el('i', {class: 'ramp'}), 'Better', el('span', {}, base ? `Your median: ${METRIC[k].fmt(base.m)}` : 'Needs 10 days of data')); tell();
+    cells.forEach((c, i) => { const v = d.by[days[i]]?.[k], live = days[i] === today() && OPEN.includes(k); c.classList.toggle('blank', v == null); c.style.backgroundColor = v == null ? '' : live ? 'var(--even)' : tone(quality(k, v, base)); });
+    const fixed = k.endsWith('_score') || !!ideals()[k]; key.replaceChildren(fixed ? 'Low' : 'Worse than usual', el('i', {class: 'ramp'}), fixed ? 'Great' : 'Better than usual', el('span', {}, base ? `Your median: ${METRIC[k].fmt(base.m)}` : 'Needs 10 days of data')); tell();
   };
   const key = el('div', {class: 'calkey'}), hit = e => { const r = board.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * weeks), y = Math.floor((e.clientY - r.top) / r.height * 7); return Math.max(0, Math.min(weeks - 1, x)) * 7 + Math.max(0, Math.min(6, y)); };
   let held = false;
-  board.addEventListener('pointerdown', e => { held = true; board.setPointerCapture(e.pointerId); pick(hit(e)); }); board.addEventListener('pointermove', e => { if (held) return pick(hit(e)); const i = hit(e), x = days[i]; if (!x || e.pointerType !== 'mouse') return tip.hide(); const v = d.by[x]?.[k]; tip.show(e.clientX, e.clientY, v == null ? 'No data' : METRIC[k].fmt(v), dayName(x, true), v != null && base && !(x === today() && OPEN.includes(k)) ? apart(k, v, base) : ''); });
+  board.addEventListener('pointerdown', e => { held = true; board.setPointerCapture(e.pointerId); pick(hit(e)); }); board.addEventListener('pointermove', e => { if (held) return pick(hit(e)); const i = hit(e), x = days[i]; if (!x || e.pointerType !== 'mouse') return tip.hide(); const v = d.by[x]?.[k]; tip.show(e.clientX, e.clientY, v == null ? 'No data' : METRIC[k].fmt(v), dayName(x, true), ...(v != null && !(x === today() && OPEN.includes(k)) ? [k.endsWith('_score') ? grade(v) : '', base ? apart(k, v, base) : ''] : [])); });
   for (const t of ['pointerup', 'pointercancel']) board.addEventListener(t, () => held = false); board.addEventListener('pointerleave', tip.hide); board.addEventListener('dblclick', () => openDay(days[at]));
   board.addEventListener('keydown', e => { const n = {ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1}[e.key]; if (n) { e.preventDefault(); pick(at + n); } if (e.key === 'Enter') openDay(days[at]); });
   new ResizeObserver(place).observe(board); paint();

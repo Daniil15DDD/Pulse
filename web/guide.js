@@ -38,6 +38,30 @@ function ideals(at) {
 const median = l => { const s = [...l].sort((a, b) => a - b), h = s.length >> 1; return s.length ? s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2 : null; };
 /* How a number compares with your own median: -1 clearly worse, 0 the same, 1 clearly better */
 const versus = (k, v, base) => v == null || !base || !DIR[k] ? 0 : Math.max(-1, Math.min(1, (v - base.m) / base.sd * DIR[k] / 2.4));
+/* How good a number is in itself, from -1 (bad) to 1 (great), on fixed scales. Null when no fair scale exists, for example for HRV.
+   Scores and their parts use Oura's bands: 85 optimal, 70 good, 60 fair, lower needs attention. */
+const curve = (v, pts) => { if (v <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (v <= pts[i][0]) { const [a, p] = pts[i - 1], [b, q] = pts[i]; return p + (q - p) * (v - a) / (b - a); } return pts[pts.length - 1][1]; };
+const outOf100 = v => { v = Math.round(v); return curve(v, v < 70 ? [[40, -1], [60, -.45], [69, -.15]] : [[70, .12], [84, .38], [85, .42], [95, 1]]); };
+function worth(k, v) {
+  if (v == null) return null; if (k.endsWith('_score')) return outOf100(v);
+  const g = ideals()[k], H = 3600; if (!g) return null;
+  // The last number just outside an ideal range is slightly red, the first one inside it is already green.
+  const up = (edge, bad, great) => v < edge ? curve(v, [[bad, -1], [edge, -.12]]) : curve(v, [[edge, .15], [great, 1]]);
+  if (k === 'total_sleep') return v <= g.hi ? up(g.lo, 4.5 * H, g.lo + .75 * H) : curve(v, [[g.hi, .6], [g.hi + 2 * H, 0]]);
+  if (k === 'efficiency') return up(85, 70, 95); if (k === 'steps') return up(g.lo, g.lo * .3, g.lo * 1.5); if (k === 'spo2') return up(96, 90, 98);
+  if (k === 'latency') return v <= 900 ? curve(v, [[480, .9], [900, .15]]) : curve(v, [[901, -.12], [3000, -1]]);
+  if (k === 'heart_age') return v <= g.hi ? curve(v, [[g.hi - 8, 1], [g.hi, .2]]) : curve(v, [[g.hi + .1, -.12], [g.hi + 12, -1]]);
+  if (k === 'vo2') return curve(v, [[g.levels[0] - 8, -1], [g.levels[0], -.12], [g.levels[1], .2], [g.levels[3], 1]]);
+  return null;
+}
+/* The one place that decides red or green. A good number is never red and a bad one never green, whatever is usual for you:
+   your own median only makes the colour a bit stronger or weaker. Numbers without a fixed scale are compared with your usual, and normal days stay grey. */
+function quality(k, v, base) {
+  if (v == null) return 0; const own = versus(k, v, base), fixed = worth(k, v);
+  if (fixed == null) return Math.abs(own) < .3 ? 0 : Math.sign(own) * (.15 + (Math.abs(own) - .3) / .7 * .85);
+  if (!fixed) return 0; const t = fixed + own * .2; return fixed > 0 ? Math.max(.12, Math.min(1, t)) : Math.min(-.12, Math.max(-1, t));
+}
+const grade = v => { v = Math.round(v); return v >= 85 ? 'Optimal' : v >= 70 ? 'Good' : v >= 60 ? 'Fair' : 'Needs attention'; };
 const mean = l => l.reduce((s, v) => s + v, 0) / l.length;
 function usual(rows, k) {
   const v = rows.map(r => r[k]).filter(x => x != null); if (v.length < 10) return null;
@@ -68,6 +92,7 @@ function change(k, now, before, spread = 0) {
   if (k === 'total_sleep' && inside(now)) return {tone: 'good', way: up ? 'up' : 'down', text: `${up ? 'Up' : 'Down'}, still in the ideal range`};
   if (k === 'total_sleep' && g && now > g.hi) return {tone: 'plain', way: up ? 'up' : 'down', text: up ? 'Up, past the usual advice' : 'Down, towards the ideal range'};
   if (!dir) return {tone: 'plain', way: up ? 'up' : 'down', text: `${up ? 'Up' : 'Down'}, not good or bad by itself`};
+  if (k.endsWith('_score') && d < 0 && now >= 70) return {tone: 'plain', way: 'down', text: `Down, still ${now >= 85 ? 'optimal' : 'good'}`};
   const good = d * dir > 0; if (!good && !k.endsWith('_score') && inside(now)) return {tone: 'plain', way: up ? 'up' : 'down', text: `${up ? 'Up' : 'Down'}, still in the ${g.normal ? 'normal' : 'ideal'} range`};
   return {tone: good ? 'good' : 'watch', way: up ? 'up' : 'down', text: `${up ? 'Up' : 'Down'}, ${good ? 'a good sign' : 'worth watching'}`};
 }

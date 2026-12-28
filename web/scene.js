@@ -16,8 +16,8 @@ function sky(name) {
   setTimeout(() => { addEventListener('scroll', fade, {passive: true}); addEventListener('pointermove', move, {passive: true}); fade(); }); return box;
 }
 /* Which version of a picture fits a number: clear and bright when it is good for you, dim and rough when it is low.
-   Judged against your own median, the same way as the red and green. The fixed limits only help while there is too little history. */
-const level = (k, v, base, good = 85, fine = 70) => { if (v == null) return ''; const t = base ? versus(k, v, base) : v >= good ? 1 : v >= fine ? 0 : -1; return t >= .3 ? '' : t <= -.3 ? '-low' : '-mid'; };
+   Judged the same way as the red and green: on a fixed scale where there is one, otherwise against your own median. */
+const level = (k, v, base, good = 85, fine = 70) => { if (v == null) return ''; const w = worth(k, v); if (w != null) return w >= .4 ? '' : w > 0 ? '-mid' : '-low'; const t = base ? versus(k, v, base) : v >= good ? 1 : v >= fine ? 0 : -1; return t >= .3 ? '' : t <= -.3 ? '-low' : '-mid'; };
 const SHOT = {sleep_score: 'night', readiness_score: 'dawn', activity_score: 'activity'};
 /* Text that arrives word by word. Screen readers get it whole. */
 const words2 = (text, step = 38, from = 0) => calm() ? [text] : String(text).split(/(\s+)/).map((w, i) => w.trim() ? el('span', {class: 'word', style: `animation-delay:${from + Math.min(i / 2, 60) * step}ms`}, w) : w);
