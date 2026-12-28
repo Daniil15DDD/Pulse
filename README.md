@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/status.svg" alt="Status card: how finished Pulse is, how happy I am with it and what is next" width="100%"></p>
+
 # Pulse
 
 A personal dashboard for your own Oura Ring data. It runs on your computer, needs only Python 3.9 or newer, and keeps your data on your machine.
@@ -5,8 +7,6 @@ A personal dashboard for your own Oura Ring data. It runs on your computer, need
 ![Home page](docs/home.png)
 
 All pictures show made-up sample data.
-
-<p align="center"><img src=".github/status.svg" alt="Status card: how finished Pulse is, how happy I am with it and what is next" width="100%"></p>
 
 ## What it does
 
