@@ -1,8 +1,10 @@
 'use strict';
 /* Living pictures: the still image is drawn through a small WebGL program that moves the water, the light or the lines.
    Without WebGL, or with reduced motion, the plain picture stays. It rests whenever it is off screen. */
-const LIVE = {calm: [1, 1, 'calm'], ember: [1, 1, 'calm'], dusk: [1, 1, 'calm'], night: [1, .9, 'night'], 'night-mid': [1, 1.3, 'night-mid'], 'night-low': [1, 2.3, 'night-low'], dawn: [1, 1, 'dawn'], 'dawn-mid': [1, 1.3, 'dawn-mid'], 'dawn-low': [1, 2.3, 'dawn-low'], week: [1, .9, 'week'],
-  activity: [2, 1], 'activity-mid': [2, .8], 'activity-low': [2, .5], heart: [3, 1], trends: [4, 1], month: [4, 1.2], ranges: [5, 1], body: [6, 1.5], 'body-mid': [6, 1], 'body-low': [6, .6], history: [7, 1]};
+const LIVE = {week: [1, .9, 'week'], heart: [3, 1], trends: [4, 1], month: [4, 1.2], ranges: [5, 1], body: [6, 1.5], 'body-mid': [6, 1], 'body-low': [6, .6], history: [7, 1]};
+// Water gets rougher and lights get slower as the score drops
+[2.2, 1.5, 1.1, .85, .65].forEach((p, i) => { const n = i + 1, soft = [.4, .6, .8, 1, 1.2][i]; for (const k of ['ready', 'sleep']) LIVE[`${k}-${n}a`] = [1, p, `${k}-${n}a`]; LIVE[`ready-${n}b`] = [4, soft]; LIVE[`sleep-${n}b`] = [8, soft * .5]; LIVE[`active-${n}a`] = [2, soft]; LIVE[`active-${n}b`] = [4, soft * .7]; });
+[['good', .7, 1], ['ok', 1, .8], ['low', 1.9, 1.3]].forEach(([m, p, q]) => { LIVE[`home-morning-${m}`] = [1, p, `home-morning-${m}`]; LIVE[`home-day-${m}`] = [6, q]; LIVE[`home-evening-${m}`] = [9, q]; LIVE[`home-night-${m}`] = [m === 'low' ? 9 : 10, q]; });
 const liveCode = `precision highp float;varying vec2 p;uniform sampler2D pic,mask;uniform float t,kind,power,beat;
 float h(vec2 q){return fract(sin(dot(q,vec2(12.99,78.23)))*43758.5);}
 float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -15,6 +17,9 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
  else if(kind<4.5){d.y=power*(.0062*sin(p.x*8.+t*.55+p.y*11.)+.0036*sin(p.x*19.-t*.8+p.y*5.));d.x=.0022*sin(p.y*13.+t*.45);g+=.22*(n(vec2(p.x*4.-t*.22,p.y*5.))-.5);}
  else if(kind<5.5){vec2 q=(p-vec2(.72,.52))*vec2(2.2,1.);float r=length(q);g+=.46*sin(r*17.-t*1.25)*smoothstep(.05,.2,r)+.09*sin(t*1.1)*(1.-smoothstep(0.,.12,r));}
  else if(kind<6.5){float s=t*.16*power;d=.0085*vec2(n(p*vec2(5.5,2.5)+vec2(0.,s*3.))-.5,n(p*vec2(5.5,2.5)+vec2(9.,s*3.+4.))-.5)*2.+vec2(.0025*sin(t*.31*power),.005*sin(t*.43*power));g+=.2*(n(vec2(p.x*3.+t*.11,p.y*3.))-.5);}
+ else if(kind>7.5&&kind<8.5){vec2 q=(p-vec2(.72,.40))*vec2(2.2,1.);float r=length(q),a=atan(q.y,q.x),up=smoothstep(.80,.70,p.y);g+=up*power*(1.3*smoothstep(.10,.30,r)*(n(vec2(a*5.+r*9.,r*46.-t*.22))-.5)+.25*sin(t*.9)*(1.-smoothstep(0.,.12,r)));}
+ else if(kind>8.5&&kind<9.5){float up=smoothstep(.52,.30,p.y);d.x=.010*power*up*(n(vec2(p.x*2.5-t*.05,p.y*7.))-.5);g+=power*.34*(n(vec2(p.x*2.6-t*.07,p.y*5.+t*.015))-.5)+.10*sin(t*.35)*(1.-smoothstep(0.,.35,length((p-vec2(.70,.42))*vec2(2.2,1.))));}
+ else if(kind>9.5){float up=smoothstep(.66,.60,p.y),y=up>.5?p.y:1.32-p.y;d.x=power*(.010*(n(vec2(p.x*7.+t*.11,y*2.-t*.06))-.5)+(1.-up)*.004*sin(p.y*120.+t*1.4));g+=power*(.75*(n(vec2(p.x*20.-t*.30,y*1.2))-.5)+.45*(n(vec2(p.x*4.+t*.16,y*2.))-.5));}
  else{g+=.75*exp(-pow((p.x+p.y*.28-(fract(t*.075)*1.9-.3))/.09,2.))-.05;d.x=.0012*sin(t*.5+p.y*4.);}
  vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;gl_FragColor=vec4(c*max(g,.2),1.);}`;
 const livePic = name => {

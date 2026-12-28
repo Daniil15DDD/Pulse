@@ -2,14 +2,14 @@
 /* Ambient mode: only the picture, the time, your heart rate and today's scores. Made for a second screen. */
 async function ambient() {
   if (document.querySelector('.ambient')) return;
-  const from = document.activeElement, view = scene('calm'), time = el('strong', {class: 'time'}), date = el('span'), nums = el('div', {class: 'nums'}), line = el('p'), face = el('div', {class: 'face'}, el('div', {}, time, date), el('div', {class: 'side'}, line, nums)), quit = el('button', {class: 'btn quit'}, icon('close', ''), 'Close'), box = el('dialog', {class: 'ambient', 'aria-label': 'Ambient mode'}, view, face, quit);
-  const timers = []; let lock = null, still = 0, reel = ['calm'], turn = 0, minute = -1, closed = false, was = false;
+  const from = document.activeElement, view = scene(`home-${partOfDay()}-ok`), time = el('strong', {class: 'time'}), date = el('span'), nums = el('div', {class: 'nums'}), line = el('p'), face = el('div', {class: 'face'}, el('div', {}, time, date), el('div', {class: 'side'}, line, nums)), quit = el('button', {class: 'btn quit'}, icon('close', ''), 'Close'), box = el('dialog', {class: 'ambient', 'aria-label': 'Ambient mode'}, view, face, quit);
+  const timers = []; let lock = null, still = 0, reel = [], turn = 0, minute = -1, closed = false, was = false;
   const tick = () => { const n = new Date(); time.textContent = n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s*[ap]\.?m\.?$/i, ''); date.textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); box.classList.toggle('late', n.getHours() >= 22 || n.getHours() < 6);
     if (n.getMinutes() === minute) return; minute = n.getMinutes(); face.style.translate = `${(minute * 7 % 25) - 12}px ${(minute * 11 % 21) - 10}px`; // a small shift every minute protects OLED screens
-    if (minute % 5 === 0) view.show(reel[++turn % reel.length]); };
+    if (minute % 5 === 0 && reel.length) view.show(reel[++turn % reel.length]); };
   const load = async () => { try {
     const [c, h] = await Promise.all([coachData(), heart(Date.now() - DAY, Date.now())]); if (closed) return; const t = coachToday(c), last = h.rows.at(-1), one = (k, name, live) => c.now[k] == null ? null : el('div', {}, badge(k), el('b', {}, String(c.now[k])), el('small', {}, live ? 'so far' : name)); if (last) livePic.bpm = last[1];
-    const sleep = c.now.sleep_score, ready = c.now.readiness_score; reel = [...new Set([ART[t.state], sleep != null ? 'night' + level('sleep_score', sleep, c.base.sleep_score) : null, ready != null ? 'dawn' + level('readiness_score', ready, c.base.readiness_score) : null].filter(Boolean))]; if (!load.done) { load.done = true; view.show(reel[0]); }
+    const sleep = c.now.sleep_score, ready = c.now.readiness_score; reel = [...new Set([homeArt(t), sleep != null ? shotFor('sleep', 'sleep_score', sleep, c.end) : null, homeArt(t), ready != null ? shotFor('ready', 'readiness_score', ready, c.end) : null].filter(Boolean))]; if (!load.done) { load.done = true; view.show(reel[0]); }
     const beat = icon('body', 'beat'); if (last) beat.style.animationDuration = Math.max(.5, 60 / last[1]) + 's'; line.textContent = t.title;
     nums.replaceChildren(...[last ? el('div', {class: 'hr'}, beat, el('b', {}, String(last[1])), el('small', {}, `bpm at ${clock(last[0] * 1e3)}`)) : null, one('sleep_score', 'Sleep'), one('readiness_score', 'Readiness'), c.now.activity_score == null ? null : el('div', {}, badge('activity_score'), el('b', {}, String(c.now.activity_score)), el('small', {}, 'Activity'))].filter(Boolean));
   } catch (e) { line.textContent = e.message; } };

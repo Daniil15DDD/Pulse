@@ -119,7 +119,7 @@ const WIDGETS = {
   vo2: {name: 'Cardio capacity', size: 's', tint: 'active', icon: 'run', go: 'body', body: d => latest(d, 'vo2', '')},
   battery: {name: 'Ring battery', size: 's', tint: 'ready', icon: 'activity', body: () => { const b = status.battery; return b ? [gauge(b.level, b.level < 25 ? '--warn' : '--ready'), el('small', {}, `At ${clock(b.ts * 1e3)}`)] : el('p', {class: 'empty'}, 'No battery level yet.'); }},
 };
-const START = ['coach', 'dial', 'sleep', 'ready', 'active', 'hrv', 'steps', 'streak', 'stress', 'temp', 'explore', 'week', 'log', 'nights', 'bedtime', 'records', 'workout', 'ranges', 'calendar'];
+const START = ['coach', 'dial', 'sleep', 'ready', 'active', 'hrv', 'steps', 'streak', 'stress', 'temp', 'explore', 'week', 'log', 'nights', 'bedtime', 'records', 'calendar', 'workout', 'ranges'];
 /* Newest day that has this number, so the tile is never blank before the ring uploads */
 const newest = (d, k) => { for (let i = d.rows.length - 1; i >= Math.max(0, d.rows.length - 14); i--) if (d.rows[i][k] != null) return d.rows[i]; return null; };
 const stale = r => r && r.day !== today() ? el('small', {}, dayName(r.day)) : null;
@@ -159,7 +159,7 @@ async function homeView() {
   const button = el('button', {class: 'btn', 'aria-pressed': String(editing), onclick: () => set(!editing)});
   const set = on => { editing = on; grid.classList.toggle('editing', on); button.replaceChildren(icon(on ? 'good' : 'settings', ''), on ? 'Done' : 'Edit widgets'); button.setAttribute('aria-pressed', String(on)); shelf.hidden = !on; if (on) stock(); };
   grid.append(...layout().map(tile)); set(editing);
-  return [el('div', {class: 'head slim'}, el('h1', {}, hours < 5 ? 'Good night' : hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening'), el('div', {class: 'dates'}, el('button', {class: 'btn amb', 'aria-label': 'Ambient mode', onclick: ambient}, icon('full', ''), el('span', {}, 'Ambient')), button)), layout().includes('coach') ? null : el('p', {class: 'lede'}, summary(d)), grid, shelf];
+  return [el('div', {class: 'head slim'}, el('h1', {}, {night: hours < 5 ? 'Good night' : 'Good evening', morning: 'Good morning', day: 'Good afternoon', evening: 'Good evening'}[partOfDay()]), el('div', {class: 'dates'}, el('button', {class: 'btn amb', 'aria-label': 'Ambient mode', onclick: ambient}, icon('full', ''), el('span', {}, 'Ambient')), button)), layout().includes('coach') ? null : el('p', {class: 'lede'}, summary(d)), grid, shelf];
 }
 /* Change the order, then let every tile travel from where it is on screen now */
 function shift(grid, act, skip) {

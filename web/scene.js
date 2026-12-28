@@ -15,10 +15,18 @@ function sky(name) {
   let placed = false; const gone = () => box.isConnected ? !(placed = true) : placed, fade = () => { if (gone()) return removeEventListener('scroll', fade); const o = Math.max(0, Math.min(1, 1 - (scrollY - 30) / (innerHeight * .62))); box.style.opacity = o; box.style.display = o ? '' : 'none'; }, move = e => { if (gone()) return removeEventListener('pointermove', move); if (e.pointerType === 'mouse') box.lean(e.clientX / innerWidth, e.clientY / innerHeight); };
   setTimeout(() => { addEventListener('scroll', fade, {passive: true}); addEventListener('pointermove', move, {passive: true}); fade(); }); return box;
 }
-/* Which version of a picture fits a number: clear and bright when it is good for you, dim and rough when it is low.
-   Judged the same way as the red and green: on a fixed scale where there is one, otherwise against your own median. */
+/* How good a number is, in three steps, for places with three pictures. Judged the same way as the red and green. */
 const level = (k, v, base, good = 85, fine = 70) => { if (v == null) return ''; const w = worth(k, v); if (w != null) return w >= .4 ? '' : w > 0 ? '-mid' : '-low'; const t = base ? versus(k, v, base) : v >= good ? 1 : v >= fine ? 0 : -1; return t >= .3 ? '' : t <= -.3 ? '-low' : '-mid'; };
-const SHOT = {sleep_score: 'night', readiness_score: 'dawn', activity_score: 'activity'};
+/* Pictures for scores come in five steps: 5 is clear, bright and green, 1 is dark, rough and red. There are two of each, used on alternating days. */
+const rank = (k, v) => { if (k.endsWith('_score')) { v = Math.round(v); return v >= 90 ? 5 : v >= 80 ? 4 : v >= 70 ? 3 : v >= 60 ? 2 : 1; } const w = worth(k, v) ?? .2; return w >= .85 ? 5 : w >= .4 ? 4 : w > 0 ? 3 : w > -.45 ? 2 : 1; };
+const shotFor = (kind, k, v, d = day) => kind + '-' + (v == null ? 3 : rank(k, v)) + 'ab'[Math.round(noon(d) / DAY) % 2];
+const SHOT = {sleep_score: 'sleep', readiness_score: 'ready', activity_score: 'active'};
+/* Home and the Assistant follow the clock, and the weather in the picture follows how you are doing */
+const partOfDay = (h = new Date().getHours()) => h < 5 || h >= 21 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'day' : 'evening';
+const moodOf = t => t.state === 'wait' ? 'ok' : t.state === 'off' || t.state === 'easy' ? 'low' : t.state === 'go' || t.value('readiness_score') >= 85 ? 'good' : 'ok';
+const homeArt = t => `home-${partOfDay()}-${moodOf(t)}`;
+/* Keep the picture in step with the clock while the page stays open */
+const follow = (box, name) => { const id = setInterval(() => box.isConnected ? box.show(name()) : clearInterval(id), 60000); return box; };
 /* Text that arrives word by word. Screen readers get it whole. */
 const words2 = (text, step = 38, from = 0) => calm() ? [text] : String(text).split(/(\s+)/).map((w, i) => w.trim() ? el('span', {class: 'word', style: `animation-delay:${from + Math.min(i / 2, 60) * step}ms`}, w) : w);
 /* Top of a page: the picture, the one number that matters and a plain line about it */

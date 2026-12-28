@@ -15,7 +15,7 @@ All pictures show made-up sample data.
 - **Red and green that are fair.** Scores follow Oura's bands: 85 and up is optimal, 70 is good, 60 is fair. So an 85 stays green even if you usually get 90, and a 55 stays red even if you usually get 50. Your own median only changes how strong the colour is. HRV, lowest heart rate and stress have no fixed scale, so they are compared with your usual.
 - **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
 - **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
-- **Pictures that match your numbers.** A good night gets a bright moon, a poor one a dim red moon over rough water. They move gently, and stay still if your device asks for reduced motion.
+- **Pictures that match your numbers.** Five steps for each score, from clear and bright to dark and rough. The home page follows the time of day too: morning sun, daytime sky, evening mountains and northern lights at night. They move gently, and stay still if your device asks for reduced motion.
 - **Ambient mode** for a second screen: a full screen picture with the time, your heart rate and today's scores.
 - **Sleep debt** over the last two weeks, night by night, against the hours you say you need.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
