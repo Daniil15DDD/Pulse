@@ -95,7 +95,7 @@ function plot(points, o) {
     let lo = o.bars ? 0 : Math.min(...good.map(p => p.y)), hi = Math.max(...good.map(p => p.y));
     if (o.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     if (band) { if (band[0] != null) { if (o.bars || band[0] > hi) hi = Math.max(hi, band[0] * 1.04); lo = Math.min(lo, band[0]); } if (band[1] != null && band[0] == null) { hi = Math.max(hi, band[1]); if (!o.bars) lo = Math.min(lo, band[1]); } }
-    if (!o.bars) { const m = Math.max((hi - lo) * .12, o.pad || .5); lo -= m; hi += m; }
+    if (!o.bars) { const m = Math.max((hi - lo) * .12, o.pad || .5); lo -= m; hi += m; } if (o.base != null) lo = o.base;
     const U = o.unit || 1, ticks = o.bare ? [] : niceTicks(lo / U, (hi || 1) / U, H > 200 ? 5 : 3).map(v => v * U); hi = Math.max(hi, ticks.length ? ticks[ticks.length - 1] : hi) || 1;
     const X = t => L + (t - x0) / (x1 - x0) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
     const s = svg('svg', {height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label});
@@ -176,13 +176,27 @@ function hypnogram(night) {
     });
     const runs = [];
     [...code].forEach((c, i) => { const last = runs[runs.length - 1]; last && last.c === c ? last.n++ : runs.push({c, i, n: 1}); });
+    // Bars overlap by the width of the joining line, so both edges of every join sit exactly flush with the bars above and below it.
+    const top = c => (4 - c) * row + 7, BH = 26, J = 1, at = runs.map(r => Math.round(X(start + r.i * 5 * MIN))); at.push(Math.round(X(end)));
+    const defs = svg('defs'), joins = svg('g'), bars = svg('g');
     runs.forEach((r, k) => {
-      const x = X(start + r.i * 5 * MIN), w = X(Math.min(end, start + (r.i + r.n) * 5 * MIN)) - x, y = (4 - r.c) * row + 7;
-      if (k) { const py = (4 - runs[k - 1].c) * row + 20; s.append(svg('line', {x1: x, x2: x, y1: py, y2: y + 13, stroke: 'var(--soft)', opacity: .45})); }
-      const b = svg('rect', {x, y, width: Math.max(1.5, w - 1), height: 26, rx: Math.min(5, w / 3), fill: `var(--s${r.c})`});
-      b.addEventListener('pointermove', e => tip.show(e.clientX, e.clientY, STAGE[r.c], `${clock(start + r.i * 5 * MIN)} to ${clock(start + (r.i + r.n) * 5 * MIN)}`, `${r.n * 5} min`));
-      b.addEventListener('pointerleave', tip.hide); s.append(b);
+      const x = at[k] - (k ? J : 0), x2 = at[k + 1] + (k < runs.length - 1 ? J : 0), w = Math.max(2, x2 - x), y = top(r.c), q = Math.min(6, w / 2), p = runs[k - 1], n = runs[k + 1];
+      // A corner is square where a join leaves it and round everywhere else.
+      const [tl, bl] = p ? (p.c > r.c ? [0, q] : [q, 0]) : [q, q], [tr, br] = n ? (n.c > r.c ? [0, q] : [q, 0]) : [q, q];
+      const b = svg('path', {d: `M${x + tl} ${y}H${x + w - tr}Q${x + w} ${y} ${x + w} ${y + tr}V${y + BH - br}Q${x + w} ${y + BH} ${x + w - br} ${y + BH}H${x + bl}Q${x} ${y + BH} ${x} ${y + BH - bl}V${y + tl}Q${x} ${y} ${x + tl} ${y}Z`, fill: `var(--s${r.c})`});
+      b.addEventListener('pointermove', e => tip.show(e.clientX, e.clientY, STAGE[r.c], `${clock(start + r.i * 5 * MIN)} to ${clock(Math.min(end, start + (r.i + r.n) * 5 * MIN))}`, `${r.n * 5} min`));
+      b.addEventListener('pointerleave', tip.hide); bars.append(b);
+      if (p) {
+        const hi = Math.max(p.c, r.c), lo = Math.min(p.c, r.c), y1 = top(hi) + BH, y2 = top(lo), id = `j${hi}${lo}`;
+        if (!defs.querySelector('#' + id)) defs.append(svg('linearGradient', {id, gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1, y2}, svg('stop', {offset: 0, 'stop-color': `var(--s${hi})`}), svg('stop', {offset: 1, 'stop-color': `var(--s${lo})`})));
+        // Small curves on both sides ease the line into the bars. They shrink with very short stages.
+        const wl = at[k] - at[k - 1], wr = at[k + 1] - at[k], cl = Math.max(0, Math.min(4, wl / 2 - J)), cr = Math.max(0, Math.min(4, wr / 2 - J)), a = at[k] - J, z = at[k] + J, down = p.c > r.c;
+        // The bar before the join lies to its left, the bar after it to its right.
+        const [lt, lb, rt, rb] = down ? [cl, 0, 0, cr] : [0, cl, cr, 0];
+        joins.append(svg('path', {d: `M${a - lt} ${y1 - .5}H${z + rt}V${y1}Q${z} ${y1} ${z} ${y1 + rt}V${y2 - rb}Q${z} ${y2} ${z + rb} ${y2}V${y2 + .5}H${a - lb}V${y2}Q${a} ${y2} ${a} ${y2 - lb}V${y1 + lt}Q${a} ${y1} ${a - lt} ${y1}Z`, fill: `url(#${id})`}));
+      }
     });
+    s.append(defs, joins, bars);
     for (const t of spaced(timeTicks(start, end, Math.floor((W - L) / 64)), X, 58)) { const n = svg('text', {x: X(t), y: H - 5, 'text-anchor': X(t) < L + 24 ? 'start' : X(t) > W - 34 ? 'end' : 'middle'}); n.textContent = tickLabel(t, end - start); s.append(n); }
     box.replaceChildren(s);
   };

@@ -199,3 +199,41 @@ async function nightTable() {
   const list = (await docs('sleep,daily_sleep', addDays(day, -13), day)), days = [...new Set(list.sleep.map(n => n.day))].sort().reverse();
   return panel('Last 14 nights', 'Press a night to open it', el('div', {class: 'tablebox'}, el('table', {class: 'heat nightly'}, el('thead', {}, el('tr', {}, ['Night', 'Stages', 'Asleep', 'HRV', 'Low HR', 'Score'].map(t => el('th', {}, t)))), el('tbody', {}, days.map((x, i) => { const n = mainNight(list.sleep.filter(q => q.day === x)); if (!n) return null; const p = [n.awake_time, n.rem_sleep_duration, n.light_sleep_duration, n.deep_sleep_duration]; return el('tr', {class: 'go', style: `animation-delay:${i * 35}ms`, onclick: () => openDay(x, 'sleep')}, el('td', {}, el('a', {href: '#sleep', onclick: e => { e.preventDefault(); e.stopPropagation(); openDay(x, 'sleep'); }}, dayName(x, true))), el('td', {}, el('div', {class: 'stack', style: `width:${Math.min(100, (n.time_in_bed || 0) / 360)}%`}, p.map((v, j) => el('i', {style: `--c:var(--s${4 - j});flex:${v || 0}`})))), heatCell('total_sleep', n.total_sleep_duration, ctx.base.total_sleep), heatCell('hrv', n.average_hrv, ctx.base.hrv), heatCell('rhr', n.lowest_heart_rate, ctx.base.rhr), heatCell('sleep_score', list.daily_sleep.find(q => q.day === x)?.score, ctx.base.sleep_score)); })))));
 }
+/* Sleep debt: how much less than your need you slept over the last 14 nights, naps included. Longer nights pay it back. */
+async function sleepDebt() {
+  const span = 14, all = (await docs('sleep', addDays(day, -42), day)).sleep.filter(n => !['deleted', 'rest'].includes(n.type)), slept = {}, age = profile().age, g = ideals().total_sleep;
+  for (const n of all) if (n.total_sleep_duration) slept[n.day] = (slept[n.day] || 0) + n.total_sleep_duration;
+  let need = +store.get('need') || (g ? (g.lo + g.hi) / 7200 : age ? 9 : 8);
+  const owed = d => { let sum = 0, n = 0; for (let i = 0; i < span; i++) { const v = slept[addDays(d, -i)]; if (v) { sum += need * 3600 - v; n++; } } return n < 7 ? null : {v: Math.max(0, sum), n}; };
+  const box = el('div', {class: 'debt'}), name = h => dur(h * 3600).replace(' 00m', ''), opts = [...new Set([7, 7.5, 8, 8.5, 9, need])].sort((a, b) => a - b);
+  const pick = segmented('Sleep you need per night', opts.map(h => [String(h).replace('.5', '½') + 'h', String(h)]), v => { need = +v; store.set('need', v); fill(); });
+  const fill = () => {
+    pick.set(String(need)); const now = owed(day), week = owed(addDays(day, -7)), d = now && week ? now.v - week.v : null, flat = d != null && Math.abs(d) < 1800;
+    if (!now) return box.replaceChildren(el('p', {class: 'empty', style: 'grid-column:1/-1'}, 'This needs at least 7 nights from the last two weeks.'));
+    const line = Array.from({length: 30}, (_, i) => { const x = addDays(day, i - 29); return {x: noon(x), y: owed(x)?.v ?? null}; });
+    box.replaceChildren(
+      el('div', {}, el('p', {class: 'now'}, now.v < 900 ? 'None' : dur(now.v)), d == null ? null : el('span', {class: 'tag ' + (flat ? 'plain' : d < 0 ? 'good' : 'watch')}, icon(flat ? 'flat' : d < 0 ? 'dn' : 'up'), flat ? 'Same as a week ago' : `${dur(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than a week ago`),
+        el('p', {class: 'small'}, now.v < 900 ? `You averaged at least ${name(need)} over your last ${now.n} recorded nights.` : `That is how far you are behind ${name(need)} a night over your last ${now.n} recorded nights. Longer nights pay it back.`), slept[day] ? null : el('p', {class: 'soft small'}, 'Last night has not arrived yet.')),
+      el('div', {}, el('h3', {}, `Each night against ${name(need)}`), nightBalance(Array.from({length: span}, (_, i) => { const x = addDays(day, i - span + 1); return {day: x, v: slept[x] ? slept[x] - need * 3600 : null, slept: slept[x]}; }))),
+      el('div', {}, el('h3', {}, 'Debt over the last 30 days'), plot(line, {domain: [line[0].x, line[29].x], color: 'var(--sleep)', join: true, label: 'Sleep debt, last 30 days', fmt: v => v < 900 ? 'No debt' : dur(v), tick: hrs, unit: 3600, height: 176, pad: 1800, base: 0, empty: 'The line appears after 7 nights.'})));
+  };
+  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, 'Pulse works this out from your nights and naps, so it can differ from the Oura app. Most adults need 7 to 9 hours.'));
+}
+/* One bar per night: up for longer than you need, down for shorter */
+function nightBalance(list) {
+  const box = el('div', {class: 'plot'}); let first = true;
+  const draw = () => {
+    const W = box.clientWidth, H = 176, L = 34, B = 24, T = 8; if (!W) return;
+    const max = Math.max(3600, ...list.map(p => Math.abs(p.v || 0))), step = max > 14400 ? 7200 : max > 5400 ? 3600 * (max > 9000 ? 2 : 1) : 1800, mid = T + (H - T - B) / 2, Y = v => mid - v / max * (mid - T), slot = (W - L) / list.length, w = Math.min(18, Math.round(slot * .62));
+    const s = svg('svg', {height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Sleep above or below your need, last 14 nights'}), label = (x, y, t, a) => { const n = svg('text', {x, y, 'text-anchor': a}); n.textContent = t; s.append(n); };
+    for (let v = -Math.floor(max / step) * step; v <= max; v += step) { s.append(svg('line', {x1: L, x2: W, y1: Math.round(Y(v)) + .5, y2: Math.round(Y(v)) + .5, stroke: v ? 'var(--line)' : 'var(--soft)', opacity: v ? 1 : .7})); if (Math.abs(v) % (step * 2) === 0 || max / step < 3) label(L - 8, Y(v) + 4, v ? `${v > 0 ? '+' : '-'}${Math.abs(v) / 3600}h` : '0', 'end'); }
+    list.forEach((p, i) => {
+      const c = Math.round(L + (i + .5) * slot), x = c - w / 2; if (i % 2 === (list.length - 1) % 2 || slot > 30) label(c, H - 5, new Date(p.day + 'T12:00').toLocaleDateString([], {weekday: 'short'}).slice(0, 2), 'middle');
+      if (p.v == null) s.append(svg('circle', {cx: c, cy: mid, r: 2.5, fill: 'var(--soft)'}));
+      else { const h = Math.max(2, Math.abs(Y(p.v) - mid)), r = Math.min(4, w / 2, h), up = p.v >= 0, k = up ? -1 : 1, y0 = Math.round(mid) + .5; s.append(svg('path', {d: `M${x} ${y0}V${y0 + k * (h - r)}Q${x} ${y0 + k * h} ${x + r} ${y0 + k * h}H${x + w - r}Q${x + w} ${y0 + k * h} ${x + w} ${y0 + k * (h - r)}V${y0}Z`, fill: up ? 'var(--better)' : 'var(--worse)', class: first ? 'grow' : '', style: `transform-origin:0 ${y0}px;animation-delay:${i * 22}ms`})); }
+      const hit = svg('rect', {x: L + i * slot, y: 0, width: slot, height: H, fill: 'transparent'}); hit.addEventListener('pointermove', e => tip.show(e.clientX, e.clientY, p.v == null ? 'No data' : `${dur(p.slept)} asleep`, p.v == null ? '' : Math.abs(p.v) < 60 ? 'Exactly what you need' : `${dur(Math.abs(p.v))} ${p.v > 0 ? 'more' : 'less'} than you need`, dayName(p.day, true))); hit.addEventListener('pointerleave', tip.hide); s.append(hit);
+    });
+    box.replaceChildren(s); first = false;
+  };
+  new ResizeObserver(draw).observe(box); return box;
+}

@@ -17,6 +17,7 @@ All pictures show made-up sample data.
 - **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
 - **Pictures that match your numbers.** A good night gets a bright moon, a poor one a dim red moon over rough water. They move gently, and stay still if your device asks for reduced motion.
 - **Ambient mode** for a second screen: a full screen picture with the time, your heart rate and today's scores.
+- **Sleep debt** over the last two weeks, night by night, against the hours you say you need.
 - **Ideal ranges** for your age, with sources and a slider to explore other ages.
 - Sleep, readiness, activity, stress, trends, a sortable history table and CSV downloads.
 
