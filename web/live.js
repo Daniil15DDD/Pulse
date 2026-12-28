@@ -23,14 +23,14 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
  else{g+=.75*exp(-pow((p.x+p.y*.28-(fract(t*.075)*1.9-.3))/.09,2.))-.05;d.x=.0012*sin(t*.5+p.y*4.);}
  vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;c*=max(g,.2);vec2 q=gl_FragCoord.xy;float s=h(q)+h(q+71.3)-1.,l=dot(c,vec3(.33));gl_FragColor=vec4(c+s*(.012+.022*sqrt(l*(1.2-l))),1.);}`;
 const livePic = name => {
-  const img = el('img', {src: `art/${name}.webp`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
+  const img = el('img', {src: `art/${name}.webp?v=3`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
   let gl = null, on = false, raf = 0, last = 0, at = Math.random() * 40, put = null;
   const canvas = el('canvas');
   // Scale the picture down once, properly, to the size it is shown at
   const fit = im => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c; };
   const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   const start = async () => {
-    const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp`) : null]); if (!box.isConnected) return;
+    const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp?v=3`) : null]); if (!box.isConnected) return;
     // Only as many pixels as this spot on the screen can show
     canvas.width = Math.round(Math.min(a.naturalWidth, Math.max(700, box.offsetWidth, box.offsetHeight * 2.2) * Math.min(devicePixelRatio || 1, 2))); canvas.height = Math.round(canvas.width / 2.2);
     const g = canvas.getContext('webgl', {alpha: false, antialias: false, powerPreference: 'low-power'}); if (!g) return;

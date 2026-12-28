@@ -32,4 +32,4 @@ const words2 = (text, step = 38, from = 0) => calm() ? [text] : String(text).spl
 /* Top of a page: the picture, the one number that matters and a plain line about it */
 const banner = (art, value, unit, line, ...more) => scene(art, el('div', {class: 'over'}, value == null ? null : el('strong', {class: 'huge'}, value, unit ? el('small', {}, ' ' + unit) : null), line ? el('p', {class: value == null ? 'say' : ''}, line) : null, ...more));
 /* A card with a picture on top, for a place to go next */
-const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp`, alt: '', decoding: 'async', draggable: 'false'})), el('strong', {}, title), el('span', {}, line));
+const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp?v=3`, alt: '', decoding: 'async', draggable: 'false'})), el('strong', {}, title), el('span', {}, line));
