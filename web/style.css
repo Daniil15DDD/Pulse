@@ -285,3 +285,10 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 @media(min-width:2900px){html{font-size:118%}}@media(min-width:3600px){html{font-size:140%}}
 .needs{display:inline-flex;gap:.4rem}.needs select{min-height:2.4rem;width:auto}
 .agebar { max-width: 34rem; }
+/* Film grain, laid over the pictures at the size of the screen's own pixels so it stays fine on any display */
+.art::after, .shot::before { content: ""; position: absolute; inset: -80px; z-index: 1; pointer-events: none; background: url(art/grain.webp) 0 0 / 640px; mix-blend-mode: overlay; opacity: var(--grain, .24); }
+.shot { isolation: isolate; }
+.shot b { z-index: 2; }
+@media (min-resolution: 1.5dppx) { .art::after, .shot::before { background-size: 380px; opacity: var(--grain, .22); } }
+@media (prefers-reduced-motion: no-preference) { .art:has(.live)::after { animation: grain 1s steps(1) infinite; } }
+@keyframes grain { 0% { transform: none } 12% { transform: translate(-37px, 22px) } 25% { transform: translate(48px, -31px) } 37% { transform: translate(-19px, -56px) } 50% { transform: translate(61px, 43px) } 62% { transform: translate(-52px, 9px) } 75% { transform: translate(14px, 58px) } 87% { transform: translate(33px, -12px) } }

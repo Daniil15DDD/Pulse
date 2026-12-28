@@ -21,7 +21,7 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
  else if(kind>8.5&&kind<9.5){float up=smoothstep(.52,.30,p.y);d.x=.010*power*up*(n(vec2(p.x*2.5-t*.05,p.y*7.))-.5);g+=power*.34*(n(vec2(p.x*2.6-t*.07,p.y*5.+t*.015))-.5)+.10*sin(t*.35)*(1.-smoothstep(0.,.35,length((p-vec2(.70,.42))*vec2(2.2,1.))));}
  else if(kind>9.5){float up=smoothstep(.66,.60,p.y),y=up>.5?p.y:1.32-p.y;d.x=power*(.010*(n(vec2(p.x*7.+t*.11,y*2.-t*.06))-.5)+(1.-up)*.004*sin(p.y*120.+t*1.4));g+=power*(.75*(n(vec2(p.x*20.-t*.30,y*1.2))-.5)+.45*(n(vec2(p.x*4.+t*.16,y*2.))-.5));}
  else{g+=.75*exp(-pow((p.x+p.y*.28-(fract(t*.075)*1.9-.3))/.09,2.))-.05;d.x=.0012*sin(t*.5+p.y*4.);}
- vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;c*=max(g,.2);vec2 q=gl_FragCoord.xy;float s=h(q)+h(q+71.3)-1.,l=dot(c,vec3(.33));gl_FragColor=vec4(c+s*(.012+.022*sqrt(l*(1.2-l))),1.);}`;
+ vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;c*=max(g,.2);gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1.);}`;
 const livePic = name => {
   const img = el('img', {src: `art/${name}.webp?v=3`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
   let gl = null, on = false, raf = 0, last = 0, at = Math.random() * 40, put = null;
