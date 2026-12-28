@@ -290,5 +290,3 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 .shot { isolation: isolate; }
 .shot b { z-index: 2; }
 @media (min-resolution: 1.5dppx) { .art::after, .shot::before { background-size: 380px; opacity: var(--grain, .22); } }
-@media (prefers-reduced-motion: no-preference) { .art:has(.live)::after { animation: grain 1s steps(1) infinite; } }
-@keyframes grain { 0% { transform: none } 12% { transform: translate(-37px, 22px) } 25% { transform: translate(48px, -31px) } 37% { transform: translate(-19px, -56px) } 50% { transform: translate(61px, 43px) } 62% { transform: translate(-52px, 9px) } 75% { transform: translate(14px, 58px) } 87% { transform: translate(33px, -12px) } }
