@@ -18,6 +18,7 @@ async function aiData(c, a) {
   if (a && !a.lost) add('What Pulse worked out for this question', a.text);
   add("Pulse's reading of today", `${t.title}. ${t.text} ${t.tips.map(x => `${x.t}: ${x.why}`).join(' ')}`);
   add('Usual values', keys.map(k => `${METRIC[k].name}: median ${c.base[k] ? f(k, c.base[k].m) : '-'}, last 7 days ${f(k, avg(7, k))}, last 30 days ${f(k, avg(30, k))}, last 90 days ${f(k, avg(90, k))}`).join('\n'));
+  const sl = asleepBy(await asleepDocs(c.end, 21)), debt = debtOn(sl, c.end), was = debtOn(sl, addDays(c.end, -7)); if (debt) add('Sleep debt over two weeks, recent nights count most', `${dur(debt.v)} now${was ? `, ${dur(was.v)} a week ago` : ''}`);
   const slept = {}; for (const n of c.main) slept[n.day] = `${clock(n.bedtime_start)} to ${clock(n.bedtime_end)}`;
   add('Day by day, newest first (sleep numbers belong to the night ending that morning; today is still running)', ['day | in bed | ' + keys.map(k => METRIC[k].name).join(' | '), ...c.rows.slice(-days).reverse().map(r => `${r.day} | ${slept[r.day] || '-'} | ${keys.map(k => f(k, r[k])).join(' | ')}`)].join('\n'));
   if (hab.length) add('Patterns in the last 60 days', hab.map(h => h.text).join('\n'));

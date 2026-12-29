@@ -202,29 +202,36 @@ async function nightTable() {
 }
 /* Hours and minutes you need each night. Everything about sleep time follows it. */
 function needPicker(done) {
-  const now = Math.round(sleepNeed() * 12) * 5, box = (label, list, v, unit) => el('select', {'aria-label': label}, list.map(n => el('option', {value: n, selected: n === v}, `${n}${unit}`)));
-  const h = box('Sleep need, hours', [4, 5, 6, 7, 8, 9, 10, 11, 12], Math.floor(now / 60), ' h'), m = box('Sleep need, minutes', Array.from({length: 12}, (_, i) => i * 5), now % 60, ' min'), save = () => { store.set('need', String(+h.value + m.value / 60)); done(); };
+  const now = Math.round(sleepNeed() * 60), box = (label, list, v, unit) => el('select', {'aria-label': label}, list.map(n => el('option', {value: n, selected: n === v}, `${n}${unit}`)));
+  const h = box('Sleep need, hours', [4, 5, 6, 7, 8, 9, 10, 11, 12], Math.floor(now / 60), ' h'), m = box('Sleep need, minutes', Array.from({length: 60}, (_, i) => i), now % 60, ' min'), save = () => { store.set('need', String(+h.value + m.value / 60)); done(); };
   h.addEventListener('change', save); m.addEventListener('change', save); const own = !!store.get('need'); return el('span', {class: 'field needs'}, h, m, own && status.need ? el('button', {class: 'link', onclick: () => { store.set('need', ''); done(); }}, `Use estimate (${hm(status.need)})`) : null);
 }
-/* Sleep debt: how much less than your need you slept over the last 14 nights, naps included. Longer nights pay it back. */
+const asleepDocs = async (d, n) => (await docs('sleep', addDays(d, -n), d)).sleep.filter(x => !['deleted', 'rest'].includes(x.type)), asleepBy = list => { const o = {}; for (const n of list) if (n.total_sleep_duration) o[n.day] = (o[n.day] || 0) + n.total_sleep_duration; return o; };
+/* Sleep debt over the last 14 nights, naps included. The latest night counts in full and older ones fade out evenly, because Oura also
+   counts recent days more (it does not say by how much). Longer nights pay it back. */
+const debtOn = (slept, d, span = 14) => { const need = Math.round(sleepNeed() * 60) * 60; let sum = 0, n = 0; for (let i = 0; i < span; i++) { const v = slept[addDays(d, -i)]; if (v) { sum += (need - v) * (1 - i / span); n++; } } return n < 7 ? null : {v: Math.max(0, sum), n}; };
 async function sleepDebt() {
-  const span = 14, all = (await docs('sleep', addDays(day, -42), day)).sleep.filter(n => !['deleted', 'rest'].includes(n.type)), slept = {};
-  for (const n of all) if (n.total_sleep_duration) slept[n.day] = (slept[n.day] || 0) + n.total_sleep_duration;
-  let need = sleepNeed();
-  const owed = d => { let sum = 0, n = 0; for (let i = 0; i < span; i++) { const v = slept[addDays(d, -i)]; if (v) { sum += need * 3600 - v; n++; } } return n < 7 ? null : {v: Math.max(0, sum), n}; };
+  const span = 14, all = await asleepDocs(day, 42), slept = asleepBy(all); let need = sleepNeed(); const owed = d => debtOn(slept, d);
   const box = el('div', {class: 'debt'}), name = hm;
   const pick = needPicker(() => { need = sleepNeed(); render(true); });
+  // What the latest sleep did to the debt. Only time really asleep counts: falling asleep and lying awake do not.
+  const lastNight = () => {
+    const v = slept[day]; if (!v) return el('p', {class: 'soft small'}, 'Last night has not arrived yet.');
+    const l = all.filter(n => n.day === day && n.total_sleep_duration), sum = k => l.reduce((s, n) => s + (n[k] || 0), 0), awake = sum('awake_time'), late = sum('latency'), gap = Math.round(need * 60) - Math.round(v / 60);
+    return el('dl', {class: 'sum'}, [['In bed', dur(v + awake)], awake ? [`Awake${late ? `, with ${dur(late)} to fall asleep` : ''}`, '-' + dur(awake)] : null, ['Asleep', dur(v)], ['You need', name(need)], [gap > 0 ? 'Adds to your debt' : gap < 0 ? 'Pays back' : 'Right on your need', gap ? dur(Math.abs(gap) * 60) : '0m', gap > 0 ? 'watch' : 'good']].filter(Boolean).map(([k, x, c]) => el('div', {class: c || ''}, el('dt', {}, k), el('dd', {}, x))));
+  };
+  const moved = () => { const a = owed(addDays(day, -1)), b = owed(day); if (!slept[day] || !a || !b || Math.abs(b.v - a.v) < 60) return null; return el('p', {class: 'soft small', style: 'margin:.6rem 0 0'}, `With older nights fading, your debt went ${b.v > a.v ? 'up' : 'down'} from ${dur(a.v)} to ${dur(b.v)}.`); };
   const fill = () => {
     const now = owed(day), week = owed(addDays(day, -7)), d = now && week ? now.v - week.v : null, flat = d != null && Math.abs(d) < 1800;
     if (!now) return box.replaceChildren(el('p', {class: 'empty', style: 'grid-column:1/-1'}, 'This needs at least 7 nights from the last two weeks.'));
     const line = Array.from({length: 30}, (_, i) => { const x = addDays(day, i - 29); return {x: noon(x), y: owed(x)?.v ?? null}; });
     box.replaceChildren(
       el('div', {}, el('p', {class: 'now'}, now.v < 900 ? 'None' : dur(now.v)), d == null ? null : el('span', {class: 'tag ' + (flat ? 'plain' : d < 0 ? 'good' : 'watch')}, icon(flat ? 'flat' : d < 0 ? 'dn' : 'up'), flat ? 'Same as a week ago' : `${dur(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than a week ago`),
-        el('p', {class: 'small'}, now.v < 900 ? `You averaged at least ${name(need)} over your last ${now.n} recorded nights.` : `That is how far you are behind ${name(need)} a night over your last ${now.n} recorded nights. Longer nights pay it back.`), slept[day] ? null : el('p', {class: 'soft small'}, 'Last night has not arrived yet.')),
+        el('p', {class: 'small'}, now.v < 900 ? `Your last two weeks cover the ${name(need)} a night you need.` : `Sleep you missed over the last two weeks. Recent nights count most and older ones fade out. Longer nights pay it back.`), lastNight(), moved()),
       el('div', {}, el('h3', {}, `Each night against ${name(need)}`), nightBalance(Array.from({length: span}, (_, i) => { const x = addDays(day, i - span + 1); return {day: x, v: slept[x] ? slept[x] - need * 3600 : null, slept: slept[x]}; }))),
       el('div', {}, el('h3', {}, 'Debt over the last 30 days'), plot(line, {domain: [line[0].x, line[29].x], color: 'var(--sleep)', join: true, label: 'Sleep debt, last 30 days', fmt: v => v < 900 ? 'No debt' : dur(v), tick: hrs, unit: 3600, height: 176, pad: 1800, base: 0, empty: 'The line appears after 7 nights.'})));
   };
-  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, `${store.get('need') || !status.need ? '' : `Your need of ${hm(status.need)} is estimated from your last 90 days without unusual nights, the way Oura describes it. `}Oura shows its own Sleep Need and debt only in its app, under Sleep Health. If its number differs, set it here. Oura also counts recent days more, so its debt can differ a little.`));
+  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, `${store.get('need') || !status.need ? '' : `Your need of ${hm(status.need)} is estimated from your last 90 days without unusual nights, the way Oura describes it. `}Oura shows its own Sleep Need and debt only in its app, under Sleep Health. If its number differs, set it here. Oura does not say exactly how much more it counts recent days, so its debt can differ a little.`));
 }
 /* One bar per night: up for longer than you need, down for shorter */
 function nightBalance(list) {

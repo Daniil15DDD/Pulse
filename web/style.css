@@ -311,3 +311,4 @@ select { appearance: none; -webkit-appearance: none; } .btn:is(select), .field s
 .lasttime { white-space: normal !important; }
 .answered + .answered { margin-top: 2.6rem; padding-top: 2.2rem; border-top: 1px solid var(--line); } div.reply > * { margin: 0 0 .8rem; max-width: none; } div.reply :is(ul, ol) { padding-left: 1.3rem; } div.reply li { margin: .25rem 0; }
 .thread .askbar { margin: 1.8rem 0 .8rem; max-width: 50rem; } .panel .call:has(+ .lanes) { margin: 0 0 .9rem; }
+.sum { margin: .9rem 0 0; font-size: .875rem; display: grid; gap: .3rem; max-width: 19rem; } .sum div { display: flex; justify-content: space-between; gap: 1rem; } .sum dt { color: var(--soft); } .sum dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; } .sum div:last-child { border-top: 1px solid var(--line); padding-top: .4rem; margin-top: .1rem; font-weight: 500; } .sum .watch dd { color: var(--warn); } .sum .good dd { color: var(--good); }
