@@ -91,7 +91,7 @@ def make_mac_app(folder=None):
             shutil.copy(me / f, res / "pulse" / f)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Pulse", "CFBundleDisplayName": "Pulse", "CFBundleIdentifier": name, "CFBundleExecutable": "Pulse",
-            "CFBundleIconFile": "Pulse", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.1", "CFBundleVersion": "1.1",
+            "CFBundleIconFile": "Pulse", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.1.0", "CFBundleVersion": "1.1.0",
             "LSMinimumSystemVersion": "11.0", "LSUIElement": True}))
         # The app starts Pulse in the background and ends, so opening it again simply shows the page.
         run.write_text(f"""#!/bin/sh
