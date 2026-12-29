@@ -79,12 +79,19 @@ const vitals = (r, keys) => { const k2 = keys.filter(k => r.value(k) != null).sl
 async function coachView() {
   const c = await coachData(), brain = askEngine(c), body = el('div', {class: 'under'}), thread = el('div', {class: 'thread', 'aria-live': 'polite'}), words3 = el('div', {class: 'over'}), seg = segmented('Period', [['Today', 'day'], ['This week', 'week'], ['This month', 'month']], v => { if (v === coachUI.span) return; coachUI.span = v; fill(true); });
   const back = sky(`home-${partOfDay()}-ok`), top = el('section', {class: 'stage'}, el('div', {class: 'bar'}, seg, el('button', {class: 'btn', 'aria-label': 'Ambient mode', onclick: ambient}, icon('full', ''), 'Ambient')), words3);
-  let turn = 0;
+  let turn = 0, stop = null;
+  const clear = () => { turn++; stop?.abort(); aiPast.length = 0; thread.replaceChildren(); starters.hidden = false; }, wipe = el('button', {class: 'link', onclick: clear}, 'Clear'), more = askBar(q => ask(q), 'Ask a follow-up');
   const ask = async q => {
-    const n = ++turn; tip.hide(); thread.replaceChildren(el('article', {class: 'answered'}, el('h2', {}, q), el('div', {class: 'thinking'}, el('i'), el('i'), el('i')))); starters.hidden = true;
-    const [a] = await Promise.all([Promise.resolve().then(() => brain.answer(q)).catch(e => ({text: e.message, uses: [], next: []})), new Promise(r => setTimeout(r, calm() ? 0 : 360))]); if (n !== turn) return;
-    thread.replaceChildren(answerView(q, a, c, ask), el('button', {class: 'link', onclick: () => { turn++; thread.replaceChildren(); starters.hidden = false; }}, 'Clear answer'));
-    const y = bar.getBoundingClientRect().top - (innerWidth <= 760 ? 16 : 24); if (thread.getBoundingClientRect().top + 220 > innerHeight || y < 0) scrollBy({top: y, behavior: calm() ? 'auto' : 'smooth'});
+    const n = ++turn, smart = !!status.ai?.on, wait = el('article', {class: 'answered'}, el('h2', {}, q), el('div', {class: 'thinking'}, el('i'), el('i'), el('i'))); tip.hide(); stop?.abort(); stop = new AbortController(); const signal = stop.signal;
+    // With an AI it is a conversation, so earlier answers stay above. Without one, each question stands alone.
+    thread.querySelectorAll('.related').forEach(x => x.remove()); wipe.textContent = smart ? 'Clear conversation' : 'Clear answer'; if (smart) { const at = more.contains(document.activeElement); thread.append(wait, more, wipe); if (at) more.querySelector('input').focus({preventScroll: true}); } else thread.replaceChildren(wait); starters.hidden = true;
+    const aim = () => { const top = (smart ? wait.isConnected ? wait : thread.querySelector('.answered:last-of-type') : bar).getBoundingClientRect().top - (innerWidth <= 760 ? 16 : 24); if (smart || thread.getBoundingClientRect().top + 220 > innerHeight || top < 0) scrollBy({top, behavior: calm() ? 'auto' : 'smooth'}); }; if (smart) aim();
+    const [a] = await Promise.all([Promise.resolve().then(() => brain.answer(q)).catch(e => ({text: e.message, uses: [], next: []})), new Promise(r => setTimeout(r, calm() || smart ? 0 : 360))]); if (n !== turn) return;
+    // Something urgent gets Pulse's own fixed answer straight away.
+    if (!smart || a.urgent) { const v = answerView(q, a, c, ask); wait.replaceWith(v); if (!smart) thread.append(wipe); aim(); return; }
+    const say = el('div', {class: 'reply'}); let shown = false;
+    try { await aiAsk(q, c, a, s => { if (n !== turn) return; if (!shown) { shown = true; wait.lastChild.replaceWith(say); } say.replaceChildren(...wrote(s)); }, signal); if (n !== turn) return; const v = answerView(q, {...a, text: '', uses: a.lost ? [] : a.uses, lost: false, next: a.lost ? [] : a.next}, c, ask); v.querySelector('.reply').replaceWith(say); wait.replaceWith(v); }
+    catch (e) { if (n !== turn || e.name === 'AbortError') { wait.querySelector('.thinking')?.replaceWith(el('p', {class: 'soft'}, 'Stopped.')); return; } const v = answerView(q, a, c, ask); v.append(el('p', {class: 'tag watch'}, icon('watch'), `${e.message.replace(/\.$/, '')}. This is Pulse's own answer instead.`)); wait.replaceWith(v); }
   };
   const bar = askBar(ask), starters = el('div', {class: 'starters'}, brain.START_Q.map(q => el('button', {onclick: () => ask(q)}, q)));
   const kinds = {sleep_score: 'daily_sleep', readiness_score: 'daily_readiness', activity_score: 'daily_activity'}, made = await docs(Object.values(kinds).join(','), addDays(c.end, -60), c.end);
@@ -102,7 +109,7 @@ async function coachView() {
       day1 ? el('section', {class: 'block'}, el('h2', {class: 'sub'}, 'Why your scores look like this'), reasons()) : null,
       day1 ? panel('Last night against your median', 'Last 60 days', leaning(r.keys, r.value, r.base)) : el('div', {class: 'two'}, panel('Against your median', r.days === 7 ? 'Compared with the 4 weeks before' : 'Compared with the 90 days before', leaning(r.keys, r.value, r.base)), r.s == null ? null : highlights(r)),
       !day1 && r.habits.length ? panel('Patterns I found', 'In your last 60 days', el('ul', {class: 'notes'}, r.habits.map(h => el('li', {}, el('span', {class: h.good ? 'good' : 'watch'}, icon(h.good ? 'good' : 'watch')), el('div', {}, el('strong', {}, h.text), el('span', {}, `From ${h.n} days. A pattern, not proof of cause.`)))))) : null,
-      el('p', {class: 'soft small'}, 'The assistant follows fixed rules on your own numbers, on this computer. It is not a chatbot and not medical advice.')].filter(Boolean);
+      el('p', {class: 'soft small'}, status.ai?.on ? `Answers to your questions come from ${status.ai.model} ${status.ai.private ? 'on your own device' : `at ${status.ai.host}`}. AI can be wrong, so check what matters. The rest of this page follows fixed rules. Not medical advice.` : ['The assistant follows fixed rules on your own numbers, on this computer. For free conversation, ', el('a', {href: '#settings'}, 'connect an AI in Settings'), '. Not medical advice.'])].filter(Boolean);
     body.replaceChildren(...parts); if (move && !calm()) parts.forEach((p, i) => p.animate([{opacity: 0, transform: 'translateY(12px)'}, {opacity: 1, transform: 'none'}], {duration: 420, delay: i * 50, fill: 'backwards', easing: css('--spring')}));
   };
   fill(); if (coachUI.ask) { const q = coachUI.ask; coachUI.ask = ''; setTimeout(() => ask(q)); }

@@ -5,11 +5,12 @@ Run:  python app.py          (real data, http://localhost:8765)
 
 Uses only the Python standard library. Python 3.9 or newer.
 """
-import argparse, csv, hashlib, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time, traceback
+import argparse, csv, hashlib, http.client, io, json, math, os, random, re, secrets, sqlite3, sys, threading, time, traceback
 import urllib.error, urllib.parse, urllib.request, webbrowser
 from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import ai
 import gym
 
 PORT = 8765  # must match the redirect URI registered with Oura
@@ -35,7 +36,7 @@ RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PulseForO
 def build():
     """A short fingerprint of this version, so a newer copy can take over from an older one."""
     h = hashlib.sha256()
-    for f in [Path(__file__).resolve(), Path(gym.__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
+    for f in [Path(__file__).resolve(), Path(gym.__file__).resolve(), Path(ai.__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
         h.update(f.name.encode() + f.read_bytes())
     return h.hexdigest()[:12]
 
@@ -86,7 +87,7 @@ def make_mac_app(folder=None):
         res.mkdir(parents=True)
         run.parent.mkdir()
         shutil.copytree(WEB, res / "pulse/web")
-        for f in ("app.py", "gym.py", "demo.py", "LICENSE"):
+        for f in ("app.py", "gym.py", "ai.py", "demo.py", "LICENSE"):
             shutil.copy(me / f, res / "pulse" / f)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Pulse", "CFBundleDisplayName": "Pulse", "CFBundleIdentifier": name, "CFBundleExecutable": "Pulse",
@@ -150,6 +151,8 @@ class Settings:
 
 
 class Store:
+    _need = (0, None)
+
     def __init__(self, path):
         self.path = str(path)
         with self.open() as db:
@@ -194,6 +197,26 @@ class Store:
         with self.open() as db:
             q = "SELECT body FROM docs WHERE type=? AND day>=? AND day<=? ORDER BY day"
             return [json.loads(r["body"]) for r in db.execute(q, (kind, start, end))]
+
+    def sleep_need(self):
+        """An estimate of Oura's Sleep Need, in hours, the way Oura describes it: your typical sleep over 90 days, without unusual nights."""
+        at, need = self._need
+        if time.time() - at > 600:
+            total, end = {}, date.today()
+            for n in self.docs("sleep", (end - timedelta(days=90)).isoformat(), (end - timedelta(days=1)).isoformat()):
+                if n.get("type") not in ("deleted", "rest") and n.get("total_sleep_duration"):
+                    total[n["day"]] = total.get(n["day"], 0) + n["total_sleep_duration"]
+            v = sorted(total.values())
+            mid = lambda l: (l[(len(l) - 1) // 2] + l[len(l) // 2]) / 2
+            if len(v) >= 14:
+                m = mid(v)
+                off = max(1200, 1.4826 * mid(sorted(abs(x - m) for x in v)))
+                kept = [x for x in v if abs(x - m) <= 2 * off]
+                need = max(5, min(11, round(sum(kept) / len(kept) / 300) / 12))
+            else:
+                need = None
+            self._need = (time.time(), need)
+        return need
 
     def put_own(self, d):
         """An activity or tag added in Pulse. Kept apart from Oura's, so an update never touches it."""
@@ -591,7 +614,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"build": self.build, "demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
                                "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
                                "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
-                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "gym": self.gym.status(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
+                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "gym": self.gym.status(), "ai": self.ai.status(), "need": self.store.sleep_need(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
         if path == "/api/hr":
             return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
         if path == "/api/docs":
@@ -685,9 +708,37 @@ class App(BaseHTTPRequestHandler):
         except Exception as e:
             self.broke(e)
 
+    def ask(self, body):
+        """Pass a question on to the AI you connected, and its answer back as it is written."""
+        try:
+            words = self.ai.ask(ai.clean_messages(json.loads(body)))
+            if not self.ai.on:
+                raise ai.AIError("No AI is connected")
+            first = next(words, "")
+        except ai.AIError as e:
+            return self.reply({"error": str(e)}, code=400)
+        except (ValueError, KeyError, TypeError):
+            return self.reply({"error": "Pulse could not read that question"}, code=400)
+        except (OSError, http.client.HTTPException):
+            return self.reply({"error": "The AI stopped before it answered"}, code=400)
+        self.send_response(200)
+        for k, v in (("Content-Type", "text/plain; charset=utf-8"), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("X-Accel-Buffering", "no"), ("Connection", "close")):
+            self.send_header(k, v)
+        self.end_headers()
+        self.close_connection = True
+        self.wfile.write(first.encode())
+        try:
+            for w in words:
+                self.wfile.write(w.encode())
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionError):
+            words.close()
+        except (ai.AIError, OSError, http.client.HTTPException) as e:
+            self.wfile.write(f"\n\n(The answer stopped early{': ' + str(e) if isinstance(e, ai.AIError) else ''}.)".encode())
+
     def act(self):
         size = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(size) if 0 < size < 10000 else b""
+        body = self.rfile.read(size) if 0 < size < (400_000 if self.path == "/api/ask" else 10000) else b""
         # Another website cannot send this header without permission, which it never gets.
         if self.headers.get("X-Pulse") != "1":
             return self.reply({"error": "Not allowed"}, code=403)
@@ -695,6 +746,24 @@ class App(BaseHTTPRequestHandler):
             self.syncer.wake.set()
             self.gym.wake.set()
             return self.reply({"ok": True})
+        if self.path == "/api/ask":
+            return self.ask(body)
+        if self.path == "/api/ai" and self.local():
+            try:
+                d = json.loads(body)
+                if d.get("off"):
+                    self.ai.off()
+                    return self.reply({"ok": True})
+                if d.get("model"):
+                    self.ai.pick(str(d["model"]))
+                    return self.reply({"ok": True})
+                if d.get("list"):
+                    return self.reply({"models": self.ai.models(self.settings.get("ai_url"), self.settings.get("ai_key"))})
+                return self.reply({"models": self.ai.connect(str(d["url"]), str(d.get("key") or ""))})
+            except ai.AIError as e:
+                return self.reply({"error": str(e)}, code=400)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return self.reply({"error": "Enter the address"}, code=400)
         if self.path in ("/api/entry", "/api/forget"):
             try:
                 d = json.loads(body)
@@ -818,6 +887,7 @@ def main():
     App.oura = Oura(App.settings)
     App.syncer = Syncer(App.oura, App.store, App.settings)
     App.gym = gym.Gym(App.settings, folder, PORT, a.demo)
+    App.ai = ai.AI(App.settings, PORT)
     try:
         server = Server(("127.0.0.1", PORT), App)
     except OSError:

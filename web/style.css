@@ -293,7 +293,7 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 @media (min-resolution: 1.45dppx) { .art::after, .shot::before { background-size: 427px; } }
 @media (min-resolution: 1.9dppx) { .art::after, .shot::before { background-size: 360px; } }
 /* Gym */
-.weeks { height: 15rem; margin-top: 1.3rem; display: flex; } .weeks .cols { width: 100%; } .weeks em { white-space: nowrap; }
+.weeks { height: 21rem; margin-top: 1.3rem; display: flex; } .weeks .cols { width: 100%; } .weeks em { white-space: nowrap; }
 .muscles div { position: relative; background: var(--sunk); border-radius: 7px; } .muscles div::after { content: ""; position: absolute; inset: -4px auto -4px var(--aim); width: 2px; border-radius: 1px; background: var(--ink); opacity: .55; } .muscles i { min-width: 0; } .muscles b { font-weight: 500; min-width: 2.2rem; }
 .plan7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .6rem; } .plan7 > div { border-radius: 14px; padding: .75rem .85rem; background: var(--fill); display: grid; gap: .15rem; align-content: start; color: var(--soft); } .plan7 strong { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; } .plan7 span, .plan7 small { font-size: .8125rem; } .plan7 .on { background: color-mix(in srgb, var(--active) 18%, var(--panel)); } .plan7 .on strong { color: var(--ink); }
 .sessions details { border-top: 1px solid var(--line); } .sessions details:first-child { border-top: 0; } .sessions summary { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; gap: .85rem; padding: .7rem 0; } .sessions summary::before { display: none; } .sessions strong { font-weight: 500; display: block; } .sessions summary span { color: var(--soft); font-size: .9rem; } .end2 { text-align: right; } .end2 > span { display: inline-flex; gap: .6rem; } .sessions details > div { padding: .2rem 0 1.3rem 3.45rem; }
@@ -303,3 +303,11 @@ dialog.ambient{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;m
 main[data-page=gym] .facts { grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr)); } main[data-page=gym] :is(.plot, .call) + .facts { margin-top: 1rem; } main[data-page=gym] .best td { padding: .6rem .4rem; }
 main[data-page=gym] .best td:not(:first-child) { white-space: nowrap; }
 @media (max-width: 760px) { .weeks { height: 10rem; } }
+/* One arrow for every menu, with room around it (browsers put their own right on the edge) */
+select { appearance: none; -webkit-appearance: none; } .btn:is(select), .field select, .row select, select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right .75rem center !important; background-size: 1rem !important; padding-right: 2.3rem !important; }
+.needs { align-items: center; flex-wrap: wrap; } .need { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; justify-content: flex-end; }
+/* Weekly sets against the goals from openGym */
+.muscles div::after { display: none; } .muscles i { position: relative; z-index: 1; opacity: .95; } .muscles u { position: absolute; inset-block: 0; border-radius: 7px; background: color-mix(in srgb, var(--ink) 17%, transparent); } .muscles b { white-space: nowrap; text-align: right; } .muscles small { color: var(--soft); font-weight: 400; }
+.lasttime { white-space: normal !important; }
+.answered + .answered { margin-top: 2.6rem; padding-top: 2.2rem; border-top: 1px solid var(--line); } div.reply > * { margin: 0 0 .8rem; max-width: none; } div.reply :is(ul, ol) { padding-left: 1.3rem; } div.reply li { margin: .25rem 0; }
+.thread .askbar { margin: 1.8rem 0 .8rem; max-width: 50rem; } .panel .call:has(+ .lanes) { margin: 0 0 .9rem; }

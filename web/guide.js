@@ -18,7 +18,7 @@ const DIR = {sleep_score: 1, readiness_score: 1, activity_score: 1, hrv: 1, rhr:
 const STEP = {sleep_score: 2, readiness_score: 2, activity_score: 2, hrv: 2, rhr: 1, sleep_hr: 1, total_sleep: 900, deep: 420, rem: 420, light: 600, awake: 300, efficiency: 1, latency: 180, breath: .3, temp: .1, steps: 600, active_cal: 40, total_cal: 60, sedentary: 1200, stress: 900, recovery: 900, spo2: .3, breathing: 1, heart_age: 1, pwv: .1, vo2: 1};
 
 /* How much sleep you need, in hours. Oura shows its own estimate only in its app, so you copy it into Pulse once. */
-const sleepNeed = () => { const v = +store.get('need'), a = +(store.get('age') || status.age) || 30; return v >= 4 && v <= 12 ? v : a < 18 ? 9 : a >= 65 ? 7.5 : 8; };
+const sleepNeed = () => { const v = +store.get('need'), a = +(store.get('age') || status.age) || 30; return v >= 4 && v <= 12 ? v : status.need ? status.need : a < 18 ? 9 : a >= 65 ? 7.5 : 8; };
 const hm = h => dur(Math.round(h * 60) * 60).replace(' 00m', '');
 const sleepLo = () => (sleepNeed() - .5) * 3600;
 function profile() {

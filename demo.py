@@ -126,6 +126,6 @@ def gym(days=180):
             sets += [dict(w=w, r=max(4, 9 - n + r.choice([-1, 0, 0, 1])), done=True) for n in range(4 if k in ("bench", "row", "squat") else 3)]
             entries.append(dict(id=k, sets=sets))
         workouts.append(dict(id=f"g{i}", d=d.isoformat(), name=plan["name"], routineIds=[plan["id"]], start=start.timestamp() * 1000, end=(start + timedelta(minutes=r.randint(52, 64))).timestamp() * 1000, entries=entries))
-    return dict(unit="kg", weekStart=1, workouts=workouts, bodyweight=weight, targetW=74, week={"1": ["push"], "3": ["pull"], "5": ["legs"]},
+    return dict(unit="kg", weekStart=1, muscleTargets={"chest": [12, 18], "calves": [6, 12]}, workouts=workouts, bodyweight=weight, targetW=74, week={"1": ["push"], "3": ["pull"], "5": ["legs"]},
                 routines=[dict(p, ex=[dict(id=k, sets=3, reps=8) for k in p["ex"]]) for p in routines],
                 customEx=[dict(id=k, n=n, primaries=a, secondaries=b, mv=2) for k, (n, a, b, _) in lifts.items()])

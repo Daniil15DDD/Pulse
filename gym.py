@@ -10,19 +10,26 @@ from datetime import date, datetime, timedelta
 NAMES = os.environ.get("OPENGYM_NAMES", "https://raw.githubusercontent.com/DuarteSantos8/openGym/main/frontend/src/lib/exercises-data.js "
                        "https://raw.githubusercontent.com/DuarteSantos8/openGym/v1.4.7/frontend/src/lib/exercises-data.js").split()
 EVERY = 10 * 60
-GROUPS = {  # openGym's words for muscles, in the groups Pulse shows
-    "Chest": "chest, pectorals, upper chest",
-    "Back": "back, lats, upper back, latissimus dorsi, rhomboids, traps, trapezius, levator scapulae",
-    "Shoulders": "shoulders, delts, deltoids, front delts, side delts, rear delts, rear deltoids, rotator cuff",
-    "Biceps": "biceps, brachialis", "Triceps": "triceps",
-    "Forearms": "forearm, forearms, wrists, wrist flexors, wrist extensors, grip muscles",
-    "Core": "abs, core, abdominals, lower abs, obliques, serratus, serratus anterior",
-    "Lower back": "lower back, spine", "Glutes": "glutes, gluteal, abductors",
-    "Quads": "quads, quadriceps", "Hamstrings": "hamstrings, hamstring",
-    "Calves": "calves, soleus, tibialis, shins"}
-GROUP = {w: g for g, l in GROUPS.items() for w in l.split(", ")}
-BODY = {"chest": {"Chest": 1}, "back": {"Back": 1}, "shoulders": {"Shoulders": 1}, "upper arms": {"Biceps": .5, "Triceps": .5},
-        "lower arms": {"Forearms": 1}, "waist": {"Core": 1}, "lower legs": {"Calves": 1}, "upper legs": {"Quads": .5, "Hamstrings": .5, "Glutes": .5}}
+MUSCLES = {  # openGym's muscles with the words it uses for them, under the names Pulse shows
+    "Chest": "chest, pectorals, upper chest", "Lats": "lats, latissimus dorsi", "Upper back": "upper-back, upper back, back, rhomboids",
+    "Traps": "trapezius, traps, levator scapulae", "Front delts": "front-delts, front delts", "Side delts": "side-delts, side delts",
+    "Rear delts": "rear-delts, rear delts, rear deltoids, rotator cuff", "Shoulders": "deltoids, delts, shoulders",
+    "Biceps": "biceps, brachialis", "Triceps": "triceps", "Forearms": "forearm, forearms, wrist, wrists, wrist flexors, wrist extensors, grip muscles",
+    "Abs": "abs, abdominals, core, lower abs", "Obliques": "obliques", "Serratus": "serratus, serratus anterior", "Lower back": "lower-back, lower back, spine",
+    "Glutes": "gluteal, glutes, abductors", "Quads": "quadriceps, quads", "Hamstrings": "hamstring, hamstrings",
+    "Adductors": "adductors, groin, inner thighs", "Hip flexors": "hip-flexors, hip flexors", "Calves": "calves, soleus", "Shins": "tibialis, shins"}
+MUSCLE = {w: m for m, l in MUSCLES.items() for w in l.split(", ")}
+HEADS = {"Front delts": 1, "Side delts": .6, "Rear delts": .4}  # what a plain "shoulders" stands for
+BODY = {"chest": {"Chest": 1}, "back": {"Lats": .4, "Upper back": .4, "Lower back": .2}, "shoulders": {"Front delts": .4, "Side delts": .4, "Rear delts": .2},
+        "upper arms": {"Biceps": .5, "Triceps": .5}, "lower arms": {"Forearms": 1}, "waist": {"Abs": .7, "Obliques": .3},
+        "upper legs": {"Quads": .4, "Hamstrings": .35, "Glutes": .25}, "lower legs": {"Calves": .8, "Shins": .2}, "neck": {"Traps": 1},
+        "full body": {"Chest": .2, "Lats": .1, "Upper back": .1, "Glutes": .2, "Quads": .2, "Hamstrings": .1, "Abs": .1}}
+ALSO = {**dict.fromkeys(("0027", "0293", "0499", "0861"), ["rear deltoids"]), **dict.fromkeys(("4133", "10189"), ["lower back"])}
+# Weekly sets for each muscle, lowest and highest, as openGym starts them. Your own ranges replace these.
+GOALS = {"Chest": ("chest", 10, 20), "Lats": ("lats", 10, 20), "Upper back": ("upper-back", 6, 16), "Front delts": ("front-delts", 4, 12), "Side delts": ("side-delts", 8, 20),
+         "Rear delts": ("rear-delts", 6, 16), "Biceps": ("biceps", 8, 18), "Triceps": ("triceps", 6, 16), "Abs": ("abs", 6, 16), "Glutes": ("gluteal", 4, 16),
+         "Quads": ("quadriceps", 8, 18), "Hamstrings": ("hamstring", 6, 16), "Calves": ("calves", 8, 16)}
+OLD_NAME = {"side-delts": "deltoids", "rear-delts": "deltoids", "lats": "upper-back"}
 HELPER = .4  # openGym counts a helping muscle as 0.4 of a set, so Pulse does too
 FORMULA = {"brzycki": lambda w, r: w * 36 / (37 - r), "lombardi": lambda w, r: w * r ** .1, "oconner": lambda w, r: w * (1 + r / 40),
            "mayhew": lambda w, r: 100 * w / (52.2 + 41.9 * 2.718281828 ** (-.055 * r)),
@@ -104,12 +111,15 @@ def ask(url, token, path, timeout=20):
         raise GymError("That address answered, but not like openGym does. Use the address where you open the app")
 
 
-def read_names(text):
+def read_names(text, fixes={}):
     """The exercise list out of openGym's file: JSON inside a JavaScript string."""
     def part(name):
         m = re.search(name + r"\s*=\s*JSON\.parse\('((?:[^'\\]|\\.)*)'\)", text, re.S)
         return json.loads(re.sub(r"\\(['\\])", r"\1", m.group(1))) if m else None
-    out = {e["id"]: {k: e.get(k) for k in ("n", "bp", "eq", "tg", "mg", "sm")} for e in part("EXDB") or []}
+    out = {e["id"]: {k: e.get(k) for k in ("id", "n", "bp", "eq", "tg", "mg", "sm")} for e in part("EXDB") or []}
+    for i, more in fixes.items():  # openGym's corrections of which muscles an exercise trains
+        if i in out and isinstance(more, dict):
+            out[i].update(more)
     for old, new in (part("EXALIAS") or {}).items():
         if new in out:
             out.setdefault(old, out[new])
@@ -160,24 +170,51 @@ def one_rep_max(w, r, formula):
     return int((w if r == 1 else FORMULA.get(formula, lambda w, r: w * (1 + r / 30))(w, r)) * 10 + .5) / 10
 
 
-def muscles(ex):
-    """{group: share of a set}"""
-    out = {}
+def muscles(ex, builtin=False):
+    """{muscle: share of a set}, the way openGym counts it"""
+    out, before_split = {}, not builtin and ex.get("mv") != 2
+    def put(m, share):
+        out[m] = max(out.get(m, 0), share)
     def add(word, share):
-        g = GROUP.get(str(word or "").lower().replace("-", " "))
-        if g:
-            out[g] = max(out.get(g, 0), share)
+        m = MUSCLE.get(str(word or "").lower().strip())
+        if m == "Shoulders":
+            for h, f in HEADS.items():
+                put(h, round(share * f + 1e-9, 2))
+        elif m == "Upper back" and before_split:
+            put("Lats", share)
+            put(m, share)
+        elif m:
+            put(m, share)
+    listed = lambda k: ex[k] if isinstance(ex.get(k), list) else [ex[k]] if ex.get(k) else []
+    first = lambda *keys: next((listed(k) for k in keys if k in ex), [])
     if isinstance(ex.get("muscleWeights"), dict):
         for k, v in ex["muscleWeights"].items():
-            if 0 < num(v) <= 1:
+            if 0 <= num(v) <= 1:
                 add(k, num(v))
-    listed = lambda k: ex[k] if isinstance(ex.get(k), list) else [ex[k]] if ex.get(k) else []
     if not out:
-        for m in listed("primaries") or listed("muscleGroups") or listed("tg"):
+        for m in first("primaries", "primaryMuscles", "primary"):
             add(m, 1)
-        for m in listed("secondaries") or listed("sm") + listed("mg"):
+        for m in first("secondaries", "secondaryMuscles", "secondary"):
             add(m, HELPER)
-    return out or BODY.get(ex.get("bp"), {})
+    if not out:
+        for m in first("muscleGroups", "muscles", "targetMuscles"):
+            add(m, 1)
+    if not out:
+        for m in listed("tg"):
+            add(m, 1)
+        for m in listed("mg") + listed("sm") + ALSO.get(str(ex.get("id")), []):
+            add(m, HELPER)
+    return {k: v for k, v in (out or BODY.get(ex.get("bp"), {})).items() if v > 0}
+
+
+def goals(S):
+    """The weekly sets you set for each muscle in openGym."""
+    own, out = table(S.get("muscleTargets")), {}
+    for name, (slug, lo, hi) in GOALS.items():
+        r = own.get(slug, own.get(OLD_NAME.get(slug)))
+        good = isinstance(r, list) and len(r) == 2 and 0 <= num(r[0]) <= num(r[1]) <= 40
+        out[name] = [round(num(r[0])), round(num(r[1]))] if good else [lo, hi]
+    return out
 
 
 def set_text(s, unit, cardio):
@@ -300,7 +337,9 @@ def summary(S, names, today=None):
                         top = {"max": m, "w": trim(num(x.get("w"))), "r": trim(straight_reps(x))}
             if not rows:
                 continue
-            for g, share in muscles(ex).items():
+            saved = e.get("exercise") if isinstance(e.get("exercise"), dict) else {}
+            exact = saved.get("muscleWeights")
+            for g, share in (muscles(saved) if exact else muscles(ex, e.get("id") in names)).items():
                 load[g] = load.get(g, 0) + share * count
             total, sets = total + amount, sets + count
             key = str(e.get("id"))
@@ -319,14 +358,23 @@ def summary(S, names, today=None):
     for b in items(S.get("bodyweight")):
         if DAY.fullmatch(str(b.get("d") or "")) and num(b.get("w")) > 0:
             weight.setdefault(b["d"], []).append(num(b["w"]))
+    latest = {x["id"]: (w["day"], x) for w in out for x in w["exercises"]}
+    def slot(x):
+        """One planned exercise: how many sets of what, and what you did last time."""
+        n, most, lo, hi = (int(num(x.get(k))) for k in ("sets", "setsMax", "repsMin", "reps"))
+        what = f"{lo} to {hi}" if 0 < lo < hi else str(hi) if hi else f"{trim(num(x.get('sec')))} s" if num(x.get("sec")) else f"{trim(num(x.get('m')))} m" if num(x.get("m")) else ""
+        many = f"{n} to {most}" if most > n > 0 else str(n or "")
+        day, old = latest.get(str(x.get("id")), (None, None))
+        work = [s["t"] for s in old["sets"] if not s.get("warm")] if old else []
+        return {"id": str(x.get("id")), "name": title(about(x)["n"]), "sets": n, "text": " x ".join(t for t in (many, what) if t) or "As you like", "last": work[:8], "day": day}
     routines, week, trained = {r.get("id"): r for r in items(S.get("routines"))}, [], {w["day"] for w in out}
     for i in range(7):
         d = (date.fromisoformat(today) + timedelta(days=i)).isoformat()
-        week.append({"day": d, "routines": [{"name": str(routines[r].get("name") or "Workout"), "exercises": len(items(routines[r].get("ex")))} for r in plan_for(S, d, today)]})
+        week.append({"day": d, "routines": [{"name": str(routines[r].get("name") or "Workout"), "exercises": [slot(x) for x in items(routines[r].get("ex"))]} for r in plan_for(S, d, today)]})
     goal = S.get("targetW")
     return {"unit": unit, "workouts": out, "weight": [{"day": d, "w": round(sum(v) / len(v), 1)} for d, v in sorted(weight.items())],
             "goal": num(goal.get("w") if isinstance(goal, dict) else goal) or None, "plan": week, "planned": any(x["routines"] for x in week), "trained": today in trained,
-            "best": sorted(best.values(), key=lambda b: b["day"], reverse=True), "monday": S.get("weekStart") != 0, "unknown": sorted(unknown)}
+            "best": sorted(best.values(), key=lambda b: b["day"], reverse=True), "monday": S.get("weekStart") != 0, "goals": goals(S), "own_goals": bool(table(S.get("muscleTargets"))), "unknown": sorted(unknown)}
 
 
 class Gym(threading.Thread):
@@ -336,6 +384,8 @@ class Gym(threading.Thread):
         self.file, self.names_file = folder / ("demo-gym.json" if demo else "gym.json"), folder / "gym-exercises.json"
         self.wake, self.lock, self.error, self.made = threading.Event(), threading.RLock(), "", None
         self.state, self.names, self.asked = self._load(self.file), {} if demo else self._load(self.names_file), 0
+        if self.names.get("", {}).get("list") != 2:
+            self.names = {}  # saved by an older Pulse, without the corrections
 
     @staticmethod
     def _load(path):
@@ -411,7 +461,9 @@ class Gym(threading.Thread):
         for url in NAMES:
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Pulse"}), timeout=30) as r:
-                    names = read_names(r.read(20_000_000).decode("utf-8"))
+                    text = r.read(20_000_000).decode("utf-8")
+                with urllib.request.urlopen(urllib.request.Request(url.replace("exercises-data.js", "exercise-muscle-map.json"), headers={"User-Agent": "Pulse"}), timeout=30) as r:
+                    names = {**read_names(text, json.loads(r.read(20_000_000))), "": {"list": 2}}
             except (OSError, ValueError):
                 continue
             with self.lock:

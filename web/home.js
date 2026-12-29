@@ -203,8 +203,8 @@ async function nightTable() {
 /* Hours and minutes you need each night. Everything about sleep time follows it. */
 function needPicker(done) {
   const now = Math.round(sleepNeed() * 12) * 5, box = (label, list, v, unit) => el('select', {'aria-label': label}, list.map(n => el('option', {value: n, selected: n === v}, `${n}${unit}`)));
-  const h = box('Sleep need, hours', [5, 6, 7, 8, 9, 10, 11], Math.floor(now / 60), ' h'), m = box('Sleep need, minutes', Array.from({length: 12}, (_, i) => i * 5), now % 60, ' min'), save = () => { store.set('need', String(+h.value + m.value / 60)); done(); };
-  h.addEventListener('change', save); m.addEventListener('change', save); return el('span', {class: 'field needs'}, h, m);
+  const h = box('Sleep need, hours', [4, 5, 6, 7, 8, 9, 10, 11, 12], Math.floor(now / 60), ' h'), m = box('Sleep need, minutes', Array.from({length: 12}, (_, i) => i * 5), now % 60, ' min'), save = () => { store.set('need', String(+h.value + m.value / 60)); done(); };
+  h.addEventListener('change', save); m.addEventListener('change', save); const own = !!store.get('need'); return el('span', {class: 'field needs'}, h, m, own && status.need ? el('button', {class: 'link', onclick: () => { store.set('need', ''); done(); }}, `Use estimate (${hm(status.need)})`) : null);
 }
 /* Sleep debt: how much less than your need you slept over the last 14 nights, naps included. Longer nights pay it back. */
 async function sleepDebt() {
@@ -224,7 +224,7 @@ async function sleepDebt() {
       el('div', {}, el('h3', {}, `Each night against ${name(need)}`), nightBalance(Array.from({length: span}, (_, i) => { const x = addDays(day, i - span + 1); return {day: x, v: slept[x] ? slept[x] - need * 3600 : null, slept: slept[x]}; }))),
       el('div', {}, el('h3', {}, 'Debt over the last 30 days'), plot(line, {domain: [line[0].x, line[29].x], color: 'var(--sleep)', join: true, label: 'Sleep debt, last 30 days', fmt: v => v < 900 ? 'No debt' : dur(v), tick: hrs, unit: 3600, height: 176, pad: 1800, base: 0, empty: 'The line appears after 7 nights.'})));
   };
-  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, 'For the best match, copy your own number from the Oura app: open Sleep Health and look for Sleep Need. The colours for your sleep follow it too.'));
+  fill(); return panel('Sleep debt', el('div', {class: 'need'}, el('span', {class: 'soft small'}, 'I need'), pick), box, el('p', {class: 'soft small', style: 'margin:1rem 0 0;max-width:none'}, `${store.get('need') || !status.need ? '' : `Your need of ${hm(status.need)} is estimated from your last 90 days without unusual nights, the way Oura describes it. `}Oura shows its own Sleep Need and debt only in its app, under Sleep Health. If its number differs, set it here. Oura also counts recent days more, so its debt can differ a little.`));
 }
 /* One bar per night: up for longer than you need, down for shorter */
 function nightBalance(list) {

@@ -13,8 +13,8 @@ All pictures show made-up sample data.
 - **Heart rate at any time.** Type a time and get the closest reading, or zoom from 30 days down to 5 minutes.
 - **Home page with widgets** you can drag, remove and add, including a 24 hour heart rate dial.
 - **Red and green that are fair.** 85 and up is green, the low 80s only just, and everything below 80 is red, whatever your usual is. Time asleep follows the Sleep Need you copy from the Oura app: half an hour short is the edge of green, an hour short is red. HRV, lowest heart rate and stress have no fixed scale, so they are compared with your usual.
-- **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It follows fixed rules in `web/ask.js` and `web/coach.js`. It is not an AI service and sends nothing anywhere.
-- **Gym page** if you use [openGym](https://github.com/DuarteSantos8/openGym) on your own server: your plan next to today's readiness, sets for each muscle, strength over time, personal bests, body weight, the ring's heart rate during each workout, and what sleep does to your lifting.
+- **Assistant you can type to.** Ask "heart rate at 3 pm yesterday" or "when should I go to bed" and get a short answer with a chart. It also explains today's scores and recaps your week and month. It can also answer through a real AI if you connect one (see below). Without that, it follows fixed rules in `web/ask.js` and `web/coach.js`. Those rules run on your computer and send nothing anywhere.
+- **Gym page** if you use [openGym](https://github.com/DuarteSantos8/openGym) on your own server: your plan next to today's readiness, your planned sets, weekly sets for each muscle against your openGym goals, strength over time, personal bests, body weight, the ring's heart rate during each workout, and what sleep does to your lifting.
 - **Tags and activities** you add yourself, with one tap for common ones. After 5 nights, Pulse compares how you sleep after a tag with nights without it. They stay in Pulse, because Oura only lets other apps read.
 - **Pictures that match your numbers.** Five steps for each score, from clear and bright to dark and rough. The home page follows the time of day too: morning sun, daytime sky, evening mountains and northern lights at night. They move gently, and stay still if your device asks for reduced motion.
 - **Ambient mode** for a second screen: a full screen picture with the time, your heart rate and today's scores.
@@ -66,6 +66,15 @@ This is optional and needs openGym 1.4.5 or newer on a server this computer can 
 Pulse reads new workouts every 10 minutes and never writes to openGym. The token and your workouts stay in Pulse's private data folder. openGym saves its built-in exercises as numbers, so Pulse downloads the list of names from openGym's public GitHub repository.
 
 Volume leaves out body weight and resistance bands. Pulse is not made by openGym.
+
+## Connect an AI
+
+This is optional. In Settings, under AI assistant, choose where the AI runs:
+
+- **On your own computer, free:** Atomic Chat, Ollama or LM Studio. Load a model, start its local server, and give it at least 8,000 tokens of context. Nothing leaves your devices.
+- **Online, paid by use:** the Claude, OpenAI or Gemini API, OpenRouter, or any service with the same style of API. Each question is sent there with a summary of your sleep, heart, activity, tags and gym data.
+
+Pulse sends something only when you ask a question, and only to the address you chose. The key stays in Pulse's private data folder. AI can be wrong, so check what matters.
 
 ## Start with Windows
 
