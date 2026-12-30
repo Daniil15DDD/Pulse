@@ -27,14 +27,12 @@ Everything on this page is the real app with made-up sample data.
 
 Point at a number and the body shows it.
 
-| | |
-| --- | --- |
-| **Water** | rises to your own percentage |
-| **Fat** | a layer that covers your share of body fat |
-| **Muscle** | lights up from top to bottom |
-| **Bone** | the skeleton draws itself |
-| **Visceral fat** | a glow that grows with your level |
-| **Calories at rest** | a beating heart that warms the body |
+- **Water** rises to your own percentage
+- **Fat**: a layer that covers your share of body fat
+- **Muscle** lights up from top to bottom
+- **Bone**: the skeleton draws itself
+- **Visceral fat**: a glow that grows with your level
+- **Calories at rest**: a beating heart that warms the body
 
 Click a number for its graph over time. On a phone, tap once to see it and twice for the graph.
 
