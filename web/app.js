@@ -23,8 +23,8 @@ async function api(path, post) {
 const docs = (types, a, b = a) => api(`docs?types=${types}&from=${a}&to=${b}`);
 const heart = (a, b) => api(`hr?from=${Math.floor(a / 1e3)}&to=${Math.ceil(b / 1e3)}`);
 
-const PAGES = {home: 'Home', coach: 'Assistant', day: 'Day view', log: 'Log', heart: 'Heart rate', sleep: 'Sleep', readiness: 'Readiness', activity: 'Activity', gym: 'Gym', body: 'Stress and body', trends: 'Trends', history: 'History', guide: 'Ideal ranges', settings: 'Settings'};
-const TITLE = {'Sleep debt': 'sleep', 'Last night': 'sleep', 'Body weight': 'body', Body: 'body', 'Sleep score': 'spark', Details: 'list', Movement: 'move', Naps: 'bed', Score: 'readiness', 'What went': 'list', 'Day in': 'list', Workouts: 'run', 'Connect openGym': 'gym', 'AI assistant': 'coach', 'Sets for today': 'list', 'Sets for tomorrow': 'list', openGym: 'gym', 'This week': 'today', 'Sets for': 'gym', 'Personal bests': 'trophy', 'Gym and': 'wave', 'Next 7': 'today', 'No workouts': 'gym', 'Daytime stress': 'stress', Resilience: 'shield', 'Heart health': 'heart', Tags: 'tag', 'Oura account': 'person', 'Oura keys': 'key', Connection: 'key', 'Your data': 'down', Appearance: 'palette', 'Start with': 'today', 'About you': 'person', 'What stands out': 'eye', 'In this range': 'list', 'Heart rate': 'heart', HRV: 'wave'};
+const PAGES = {home: 'Home', coach: 'Assistant', day: 'Day view', log: 'Log', heart: 'Heart rate', sleep: 'Sleep', readiness: 'Readiness', activity: 'Activity', gym: 'Gym', comp: 'Body composition', body: 'Stress and body', trends: 'Trends', history: 'History', guide: 'Ideal ranges', settings: 'Settings'};
+const TITLE = {'Your year': 'today', 'What you': 'comp', 'What changed': 'wave', 'Over time': 'trends', 'Weigh-ins': 'list', Goals: 'trophy', 'Use Claude': 'coach', 'Renpho scale': 'comp', 'Sleep debt': 'sleep', 'Last night': 'sleep', 'Body weight': 'body', Body: 'body', 'Sleep score': 'spark', Details: 'list', Movement: 'move', Naps: 'bed', Score: 'readiness', 'What went': 'list', 'Day in': 'list', Workouts: 'run', 'Connect openGym': 'gym', 'AI assistant': 'coach', 'Sets for today': 'list', 'Sets for tomorrow': 'list', openGym: 'gym', 'This week': 'today', 'Sets for': 'gym', 'Personal bests': 'trophy', 'Gym and': 'wave', 'Next 7': 'today', 'No workouts': 'gym', 'Daytime stress': 'stress', Resilience: 'shield', 'Heart health': 'heart', Tags: 'tag', 'Oura account': 'person', 'Oura keys': 'key', Connection: 'key', 'Your data': 'down', Appearance: 'palette', 'Start with': 'today', 'About you': 'person', 'What stands out': 'eye', 'In this range': 'list', 'Heart rate': 'heart', HRV: 'wave'};
 // Fact label: icon, and the metric it is judged by
 const FACT = {HRV: ['wave', 'hrv'], 'Lowest heart rate': ['heart', 'rhr'], Breathing: ['wind', 'breath'], 'Skin temperature': ['temp', 'temp'], 'Blood oxygen': ['drop', 'spo2'], 'High stress': ['stress', 'stress'], Recovery: ['readiness', 'recovery'], 'Active calories': ['flame'], 'Total calories': ['flame'], 'Time in bed': ['bed'], Efficiency: ['sleep', 'efficiency'], 'Time to fall asleep': ['clock', 'latency'], 'Breathing disturbance': ['wind', 'breathing'], 'Suggested bedtime': ['clock'], 'Walking equivalent': ['steps'], 'High activity': ['activity'], 'Medium activity': ['activity'], 'Low activity': ['activity'], Sitting: ['clock', 'sedentary'], 'Inactivity alerts': ['watch'], 'Cardiovascular age': ['body', 'heart_age'], 'Pulse wave velocity': ['wave', 'pwv'], 'Cardio capacity (VO2 max)': ['run', 'vo2'], Average: ['minus'], Lowest: ['dn'], Highest: ['up'], Readings: ['list'], 'Before that': ['clock'], 'Heart rate readings': ['heart'], 'History from': ['today'], 'Ring software': ['settings']};
 let ctx = {row: {}, base: {}};
@@ -131,7 +131,7 @@ const VIEWS = {
   history: historyView,
   coach: coachView,
   log: logView,
-  gym: gymView,
+  gym: gymView, comp: compView,
   async day() {
     const d = await docs('sleep,daily_sleep,daily_readiness,daily_activity,daily_stress,daily_spo2,workout,session,enhanced_tag', day);
     const next = await docs('sleep', addDays(day, 1)); await context();
@@ -288,7 +288,7 @@ const VIEWS = {
           gone.length ? el('p', {class: 'soft'}, 'Oura did not provide: ' + gone.map(words).join(', ') + '.') : null, el('button', {class: 'btn', onclick: async () => { await api('disconnect', {}); await poll(); render(); }}, 'Disconnect')) :
         panel('Oura keys', '', el('ol', {}, el('li', {}, 'Open your application on ', el('a', {href: 'https://cloud.ouraring.com/oauth/applications', target: '_blank', rel: 'noopener'}, 'Oura’s developer page'), '.'), el('li', {}, 'Check that its redirect URI is exactly ', el('code', {}, status.redirect), '.'), el('li', {}, 'Copy the two keys here. They are saved only on this computer.')), form, status.has_keys ? el('p', {style: 'margin:16px 0 0'}, 'Keys already saved? ', el('a', {href: '/connect'}, 'Connect with them')) : null),
       status.connected ? panel('Your data', '', el('p', {}, 'Download everything as spreadsheet files.'), el('div', {class: 'tools', style: 'margin:0'}, el('a', {class: 'btn', href: '/api/export?what=daily', download: true}, 'Daily numbers'), el('a', {class: 'btn', href: '/api/export?what=heart', download: true}, 'All heart rate readings'), el('a', {class: 'btn', href: '/api/export?what=log', download: true}, 'Activities and tags'))) : null,
-      status.connected ? gymSettings() : null, status.connected ? aiSettings() : null,
+      status.connected ? gymSettings() : null, status.connected ? renphoSettings() : null, status.connected ? aiSettings() : null, status.connected ? mcpSettings() : null,
       status.connected ? panel('About you', 'Used for the ideal ranges', el('div', {class: 'tools', style: 'margin:0'},
         el('label', {class: 'field'}, 'Age', el('input', {type: 'number', min: 1, max: 110, inputmode: 'numeric', value: profile().age, onchange: e => store.set('age', e.target.value)})),
         el('label', {class: 'field'}, 'Sex', el('select', {onchange: e => store.set('sex', e.target.value)}, [['', 'Not set'], ['male', 'Male'], ['female', 'Female']].map(([v, n]) => el('option', {value: v, selected: profile().sex === v}, n)))),
@@ -345,6 +345,8 @@ async function render(keep, way = 0) {
 async function poll() {
   const now = today(); if (poll.day && poll.day !== now && day === poll.day) { day = now; if (page) render(true); } poll.day = now;
   const before = status; try { status = await api('status'); } catch (e) { status = {...status, error: e.message}; }
+  // The sleep need set on any device counts everywhere. One set before Pulse kept it on the computer is handed over once.
+  if ('my_need' in status) { const mine = store.get('need') || ''; if (status.my_need == null && +mine && !store.get('needkept')) keepNeed(+mine); else if (String(status.my_need ?? '') !== mine) store.set('need', String(status.my_need ?? '')); store.set('needkept', '1'); }
   drawNav();
   const fresh = before.last_sync !== status.last_sync || before.connected !== status.connected || before.error !== status.error || before.gym?.synced !== status.gym?.synced && page === 'gym';
   // Never redraw while someone is using the heart rate explorer or typing keys.

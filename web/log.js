@@ -18,7 +18,14 @@ function toast(text, action, act) {
 const asEntry = x => ({id: x.id, kind: x.kind, name: x.name, day: x.day, start: Math.round(x.a / 1e3), minutes: x.b ? Math.round((x.b - x.a) / MIN) : null, effort: x.effort, note: x.note});
 async function forget(x) { try { await api('forget', {id: x.id}); logChanged(); toast(`${x.name} removed`, 'Undo', async () => { try { await api('entry', asEntry(x)); logChanged(); } catch (e) { toast(e.message); } }); } catch (e) { toast(e.message); } }
 
-/* The form. A card in the middle on a computer, a sheet from the bottom on a phone. */
+/* A window with a form in it. A card in the middle on a computer, a sheet from the bottom on a phone. */
+function formBox(title, form, from) {
+  const box = el('dialog', {class: 'form', 'aria-label': title}, form), down = innerWidth <= 760, away = down ? 'translateY(100%)' : 'translateY(1.6rem) scale(.95)';
+  let closing = false; const shut = () => { if (closing) return; closing = true; const end = () => { box.close(); box.remove(); from?.focus?.({preventScroll: true}); }; if (calm()) return end(); box.classList.add('going'); box.animate([{}, {transform: away, opacity: down ? 1 : 0}], {duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards'}).onfinish = end; };
+  box.addEventListener('cancel', e => { e.preventDefault(); shut(); }); let press = null; box.addEventListener('pointerdown', e => { press = e.target; }); box.addEventListener('click', e => { if (e.target === box && press === box) shut(); });
+  document.body.append(box); box.showModal(); if (!calm()) box.animate([{transform: away, opacity: down ? 1 : 0}, {transform: 'none', opacity: 1}], {duration: down ? 480 : 420, easing: css('--spring')}); return {box, shut};
+}
+/* Add or change an activity or a tag */
 function logForm(kind, old = {}) {
   const from = document.activeElement, now = Date.now(), minutes = old.b ? Math.round((old.b - old.a) / MIN) : 45, at = new Date(old.a || (kind === 'tag' ? now : Math.floor((now - minutes * MIN) / (5 * MIN)) * 5 * MIN)), list = kind === 'tag' ? TAGS : ACTS;
   let name = old.name || '', effort = old.effort || 'moderate', turn = 0, timer;
@@ -42,10 +49,7 @@ function logForm(kind, old = {}) {
     el('div', {class: 'when'}, el('label', {class: 'field'}, 'Day', date), el('label', {class: 'field'}, kind === 'tag' ? 'Time' : 'Started', time)),
     kind === 'tag' ? null : [el('div', {class: 'field'}, 'Length in minutes', el('div', {class: 'lengths'}, quick, long)), peek, el('div', {class: 'field'}, 'Effort', effortSeg)],
     el('label', {class: 'field'}, 'Note, if you like', note), fail, el('div', {class: 'end'}, old.id ? el('button', {type: 'button', class: 'btn', onclick: () => { shut(); forget(old); }}, icon('bin', ''), 'Remove') : null, save));
-  const box = el('dialog', {class: 'form', 'aria-label': title}, form), down = innerWidth <= 760, away = down ? 'translateY(100%)' : 'translateY(1.6rem) scale(.95)';
-  let closing = false; const shut = () => { if (closing) return; closing = true; const end = () => { box.close(); box.remove(); from?.focus?.({preventScroll: true}); }; if (calm()) return end(); box.classList.add('going'); box.animate([{}, {transform: away, opacity: down ? 1 : 0}], {duration: 200, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards'}).onfinish = end; };
-  box.addEventListener('cancel', e => { e.preventDefault(); shut(); }); let press = null; box.addEventListener('pointerdown', e => { press = e.target; }); box.addEventListener('click', e => { if (e.target === box && press === box) shut(); });
-  document.body.append(box); box.showModal(); effortSeg?.set(effort); look(); if (!calm()) box.animate([{transform: away, opacity: down ? 1 : 0}, {transform: 'none', opacity: 1}], {duration: down ? 480 : 420, easing: css('--spring')}); if (matchMedia('(hover:hover)').matches) (chips.querySelector('[aria-pressed=true]') || chips.firstChild).focus();
+  const {shut} = formBox(title, form, from); effortSeg?.set(effort); look(); if (matchMedia('(hover:hover)').matches) (chips.querySelector('[aria-pressed=true]') || chips.firstChild).focus();
 }
 /* One tap tags for today: your most used first */
 async function quickTags(most = 8) {

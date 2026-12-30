@@ -93,6 +93,13 @@ def fill(store, days=180):
         if i % 9 == 4:
             docs["my_workout"].append(dict(id=f"pulse-{i + 4096:016x}", day=day, activity="Yoga", label="Yoga", start_datetime=(mid + timedelta(hours=7)).isoformat(), end_datetime=(mid + timedelta(hours=7, minutes=30)).isoformat(), intensity="easy", comment="", source="pulse"))
         docs["sleep_time"].append(dict(id=f"z{day}", day=day, status="optimal_found", recommendation="follow_optimal_bedtime", optimal_bedtime=dict(start_offset=-5400, end_offset=-2700, day_tz=0)))
+    set_on = (now.date() - timedelta(days=60)).isoformat()
+    docs["my_goal"] = [dict(id="goal-" + "0" * 15 + str(n), day=set_on, by=None, **g) for n, g in enumerate((
+        dict(kind="workouts", target=3), dict(kind="lift", lift="bench", name="Barbell bench press", target=80, reps=5, start=65), dict(kind="weight", target=74, start=69.9)))]
+    docs["my_body"] = []
+    for i in range(170, -1, -3):
+        fat, d = 19.4 - (170 - i) / 170 * 2.1 + r.gauss(0, .22), (now.date() - timedelta(days=i)).isoformat()
+        docs["my_body"].append(dict(id=d, day=d, weight=round(68 + (180 - i) / 60 + r.gauss(0, .3), 1), bodyfat=round(fat, 1), muscle=round((100 - fat) * .947, 1), water=round((100 - fat) * .722, 1), bone=round((100 - fat) * .053, 1), visfat=6, bmr=1590 + (170 - i) // 5, bmi=round((68 + (180 - i) / 60) / 1.78 ** 2, 1)))
     for k, v in docs.items():
         store.put_docs(k, v)
     with store.open() as db:

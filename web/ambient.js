@@ -3,9 +3,10 @@
 async function ambient() {
   if (document.querySelector('.ambient')) return;
   const from = document.activeElement, view = scene(`home-${partOfDay()}-ok`), time = el('strong', {class: 'time'}), date = el('span'), nums = el('div', {class: 'nums'}), line = el('p'), face = el('div', {class: 'face'}, el('div', {}, time, date), el('div', {class: 'side'}, line, nums)), quit = el('button', {class: 'btn quit'}, icon('close', ''), 'Close'), box = el('dialog', {class: 'ambient', 'aria-label': 'Ambient mode'}, view, face, quit);
-  const timers = []; let lock = null, still = 0, reel = [], turn = 0, minute = -1, closed = false, was = false;
+  const timers = []; let lock = null, still = 0, reel = [], turn = 0, minute = -1, part = partOfDay(), closed = false, was = false;
   const tick = () => { const n = new Date(); time.textContent = n.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}).replace(/\s*[ap]\.?m\.?$/i, ''); date.textContent = n.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'}); box.classList.toggle('late', n.getHours() >= 22 || n.getHours() < 6);
     if (n.getMinutes() === minute) return; minute = n.getMinutes(); face.style.translate = `${(minute * 7 % 25) - 12}px ${(minute * 11 % 21) - 10}px`; // a small shift every minute protects OLED screens
+    if (partOfDay() !== part) { part = partOfDay(); reel = reel.map(n => n.replace(/^home-\w+-/, `home-${part}-`)); view.show(reel.length ? reel[turn % reel.length] : `home-${part}-ok`); return; } // the picture changes when the sun does
     if (minute % 5 === 0 && reel.length) view.show(reel[++turn % reel.length]); };
   const load = async () => { try {
     const [c, h] = await Promise.all([coachData(), heart(Date.now() - DAY, Date.now())]); if (closed) return; const t = coachToday(c), last = h.rows.at(-1), one = (k, name, live) => c.now[k] == null ? null : el('div', {}, badge(k), el('b', {}, String(c.now[k])), el('small', {}, live ? 'so far' : name)); if (last) livePic.bpm = last[1];

@@ -4,7 +4,7 @@
 const LIVE = {week: [1, .9, 'week'], heart: [3, 1], trends: [4, 1], month: [4, 1.2], ranges: [5, 1], body: [6, 1.5], 'body-mid': [6, 1], 'body-low': [6, .6], history: [7, 1]};
 // Water gets rougher and lights get slower as the score drops
 [2.2, 1.5, 1.1, .85, .65].forEach((p, i) => { const n = i + 1, soft = [.4, .6, .8, 1, 1.2][i]; for (const k of ['ready', 'sleep']) LIVE[`${k}-${n}a`] = [1, p, `${k}-${n}a`]; LIVE[`ready-${n}b`] = [4, soft]; LIVE[`sleep-${n}b`] = [8, soft * .5]; LIVE[`active-${n}a`] = [2, soft]; LIVE[`active-${n}b`] = [4, soft * .7]; });
-[['good', .7, 1], ['ok', 1, .8], ['low', 1.9, 1.3]].forEach(([m, p, q]) => { LIVE[`home-morning-${m}`] = [1, p, `home-morning-${m}`]; LIVE[`home-day-${m}`] = [6, q]; LIVE[`home-evening-${m}`] = [9, q]; LIVE[`home-night-${m}`] = [m === 'low' ? 9 : 10, q]; });
+[['good', .7, 1], ['ok', 1, .8], ['low', 1.9, 1.3]].forEach(([m, p, q]) => { LIVE[`home-morning-${m}`] = [1, p, `home-morning-${m}`]; LIVE[`home-day-${m}`] = [6, q]; LIVE[`home-evening-${m}`] = [9, q]; LIVE[`home-dusk-${m}`] = [9, q]; LIVE[`home-night-${m}`] = [m === 'low' ? 9 : 10, q]; });
 const liveCode = `precision highp float;varying vec2 p;uniform sampler2D pic,mask;uniform float t,kind,power,beat;
 float h(vec2 q){return fract(sin(dot(q,vec2(12.99,78.23)))*43758.5);}
 float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -23,14 +23,14 @@ void main(){vec2 u=p,d=vec2(0);float g=1.;
  else{g+=.75*exp(-pow((p.x+p.y*.28-(fract(t*.075)*1.9-.3))/.09,2.))-.05;d.x=.0012*sin(t*.5+p.y*4.);}
  vec3 c=texture2D(pic,clamp(u+d,0.002,.998)).rgb;c*=max(g,.2);gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1.);}`;
 const livePic = name => {
-  const img = el('img', {src: `art/${name}.webp?v=3`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
+  const img = el('img', {src: `art/${name}.webp?v=4`, alt: '', draggable: 'false', decoding: 'async'}), box = el('span', {class: 'pic'}, img), set = LIVE[name]; if (!set || calm() || livePic.off) return box;
   let gl = null, on = false, raf = 0, last = 0, at = Math.random() * 40, put = null;
   const canvas = el('canvas');
   // Scale the picture down once, properly, to the size it is shown at
   const fit = im => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height); return c; };
   const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
   const start = async () => {
-    const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp?v=3`) : null]); if (!box.isConnected) return;
+    const [a, b] = await Promise.all([load(img.src), set[2] ? load(`art/${set[2]}.mask.webp?v=4`) : null]); if (!box.isConnected) return;
     // Only as many pixels as this spot on the screen can show
     canvas.width = Math.round(Math.min(a.naturalWidth, Math.max(700, box.offsetWidth, box.offsetHeight * 2.2) * Math.min(devicePixelRatio || 1, 2))); canvas.height = Math.round(canvas.width / 2.2);
     const g = canvas.getContext('webgl', {alpha: false, antialias: false, powerPreference: 'low-power'}); if (!g) return;

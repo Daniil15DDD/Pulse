@@ -23,19 +23,22 @@ async function aiData(c, a) {
   add('Day by day, newest first (sleep numbers belong to the night ending that morning; today is still running)', ['day | in bed | ' + keys.map(k => METRIC[k].name).join(' | '), ...c.rows.slice(-days).reverse().map(r => `${r.day} | ${slept[r.day] || '-'} | ${keys.map(k => f(k, r[k])).join(' | ')}`)].join('\n'));
   if (hab.length) add('Patterns in the last 60 days', hab.map(h => h.text).join('\n'));
   const items = (await logItems(addDays(c.end, small ? -7 : -30), c.end).catch(() => [])).slice(0, small ? 15 : 60); add('Activities and tags', items.map(x => `${iso(x.a)} ${clock(x.a)} ${x.kind === 'tag' ? 'tag' : 'activity'}: ${x.name}${x.b > x.a ? `, ${dur((x.b - x.a) / 1e3)}` : ''}`).join('\n'));
+  add('Training', `${Array.from({length: 7}, (_, i) => addDays(c.end, -i)).filter(c.trained).length} of the last 7 days had training, ${c.run} in a row up to yesterday. Walks, yard work and house work are light activity, not workouts.`);
+  add('Body composition from the scale, estimates', await bodyText());
   if (g?.workouts?.length) {
+    if (g.targets?.length) add('Gym goals', g.targets.map(t => goalNow(g, t)).map(x => `${x.title}: ${x.text}${x.by ? `, ${x.by}` : ''}`).join('\n'));
     const U = g.unit, w0 = weekStartOf(g, c.end), wk = muscleSets(inDays(g, w0, c.end)), mo = muscleSets(inDays(g, addDays(c.end, -27), c.end));
     add('Gym plan, next 7 days', g.plan.map(d => `${d.day}: ${d.routines.length ? d.routines.map(r => `${r.name} (${r.exercises.map(x => `${x.name} ${x.text}`).join('; ')})`).join(' + ') : 'rest'}`).join('\n'));
     add('Weekly sets for each muscle: this week so far, average over 4 weeks, goal', MUSCLES.map(k => `${k}: ${(wk[k] || 0).toFixed(1)}, ${((mo[k] || 0) / 4).toFixed(1)}, goal ${g.goals[k].join(' to ')}`).join('\n'));
     add('Latest workouts', g.workouts.slice(small ? -4 : -14).reverse().map(w => `${w.day} ${w.name}, ${setsText(w.sets)}, ${kilos(w.volume, U)}: ${w.exercises.map(x => `${x.name} ${x.sets.filter(s => !s.warm).map(s => s.t).join(', ')}`).join('; ')}`).join('\n'));
     add('Personal bests', g.best.slice(0, small ? 10 : 40).map(b => `${b.name}: ${b.w} ${U} x ${b.r} on ${b.day}, about ${b.max} ${U} for one rep`).join('\n'));
     if (g.weight.length) add('Body weight', `${g.weight.slice(small ? -4 : -12).map(x => `${x.day} ${x.w} ${U}`).join(', ')}${g.goal ? `. Goal ${g.goal} ${U}` : ''}`);
-    const pat = gymPatterns(g, c.rows).found; if (pat.length) add('Gym patterns in the last 6 months', pat.map(x => x.text).join('\n'));
+    const pat = gymPatterns(g, c).found; if (pat.length) add('Gym patterns in the last 6 months', pat.map(x => x.text).join('\n'));
   }
   const max = small ? 11000 : 60000; let text = ''; for (const x of out) if (text.length + x.length < max) text += x + '\n\n'; return text;
 }
-/* Models that think out loud put it between these marks. That part is not the answer. */
-const spoken = t => t.replace(/<think(ing)?>[\s\S]*?(<\/think(ing)?>|$)/gi, '').replace(/^[\s\S]*<\/think(ing)?>/i, '').replace(/\s*\u2014\s*/g, ', ').trimStart();
+/* Models that think out loud put it between these marks (Gemma, and MedGemma with it, has its own). That part is not the answer. */
+const spoken = t => t.replace(/<\|channel>[\s\S]*?(<channel\|>|$)/g, '').replace(/<think(ing)?>[\s\S]*?(<\/think(ing)?>|$)/gi, '').replace(/^[\s\S]*<\/think(ing)?>/i, '').replace(/\s*\u2014\s*/g, ', ').trimStart();
 /* Paragraphs, lists and bold, built as text so nothing in an answer can act as code */
 function wrote(t) {
   const bold = s => s.replace(/`/g, '').split(/\*\*(.+?)\*\*/g).map((x, i) => i % 2 ? el('strong', {}, x) : x), out = []; let list = null;
@@ -61,4 +64,16 @@ function aiSettings() {
   const pick = () => { const [n, u, k] = AI_AT[where.value]; url.value = u; keyBox.hidden = !k; tell.textContent = !u ? 'Any server that offers the OpenAI style of API works. Leave the key empty if it needs none.' : k ? 'This is a paid service, billed for what you use. A Claude or ChatGPT subscription does not include it. Your questions and a summary of your data are sent there.' : `Open ${n} on this computer, load a model and start its local server. Give the model at least 8,000 tokens of context, so your data fits. Free, and your data stays on your devices. If it runs on another computer, change localhost to that computer's address.`; }; where.onchange = pick; pick();
   const save = async e => { e.preventDefault(); note.textContent = ''; go.disabled = true; go.textContent = 'Connecting'; try { const {models} = await api('ai', {url: url.value, key: keyBox.hidden ? '' : key.value}); key.value = ''; if (models.length === 1) await api('ai', {model: models[0]}); return done(); } catch (x) { fail(x); } go.disabled = false; go.textContent = 'Connect'; };
   return panel('AI assistant', 'Off', el('p', {class: 'soft'}, 'Connect an AI and the Assistant can answer anything about your data in its own words, and follow up.'), el('form', {onsubmit: save, style: 'display:grid;gap:14px;max-width:460px'}, el('label', {class: 'field'}, 'Where it runs', where), el('label', {class: 'field'}, 'Address', url), keyBox, tell, note, el('div', {}, go)));
+}
+/* Settings: let Claude's or ChatGPT's own app read Pulse, on the subscription you already have */
+function mcpSettings() {
+  const m = status.mcp; if (!m) return null; const note = el('p', {class: 'small', role: 'alert', style: 'margin:0'}), full = [m.command, ...m.args].map(x => /\s/.test(x) ? `"${x}"` : x).join(' ');
+  const copy = (name, text) => el('div', {class: 'copy'}, el('span', {class: 'soft small'}, name), el('code', {}, text), el('button', {class: 'btn', 'aria-label': `Copy ${name.toLowerCase()}`, onclick: async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Select and copy it'; } setTimeout(() => { b.textContent = 'Copy'; }, 2000); }}, 'Copy'));
+  const flip = on => async () => { try { await api('claude', {on}); await poll(); render(true); toast(on ? 'Added. Quit Claude, open it again and start a new chat' : 'Removed from Claude'); } catch (e) { note.textContent = e.message.replace(/([^.])$/, '$1.'); } };
+  return panel('Use Claude or ChatGPT', m.claude ? 'Added to Claude' : '', el('p', {class: 'soft'}, 'Ask about your data in the app itself, with the subscription you already have. No API key and no model on your computer. Pulse has to be running, and it can only read.'),
+    el('h3', {}, 'Claude desktop app'), m.claude ? [el('p', {class: 'soft'}, 'Nothing new appears in Claude, and that is normal. You just ask in a chat:'), el('ol', {}, el('li', {}, 'Quit Claude completely and open it again. Closing the window is not enough: on Windows, right-click its icon near the clock and choose Quit. On a Mac, press Cmd+Q.'), el('li', {}, 'Start a new chat and send the message below. If Claude asks to use Pulse, allow it.')), copy('Try this', 'Use Pulse to tell me how I slept last night'), el('p', {class: 'soft small'}, 'To check the connection, press + next to the message box in Claude and open Connectors. Pulse should be in the list.')] : el('p', {class: 'soft'}, m.found ? 'Adds Pulse to the list of servers in Claude\'s settings file. Everything else in that file stays.' : 'Claude\'s desktop app was not found on this computer. Install it from claude.com/download, open it once, then reload this page.'),
+    el('div', {class: 'tools', style: 'margin:0'}, el('button', {class: m.claude ? 'btn' : 'btn main', disabled: status.demo || !m.found && !m.claude, onclick: flip(!m.claude)}, m.claude ? 'Remove from Claude' : 'Add to Claude')), note,
+    el('details', {style: 'margin-top:1rem'}, el('summary', {}, 'ChatGPT desktop app'), el('ol', {}, el('li', {}, 'In the ChatGPT app, open Settings, MCP servers, Add server.'), el('li', {}, 'Name it Pulse, choose STDIO, and paste these two.'), el('li', {}, 'Save, press Restart, then type /mcp in a message to see if Pulse is there.')), copy('Command', m.command), copy('Argument', m.args[0])),
+    el('details', {}, el('summary', {}, 'Claude Code and other apps'), copy('Claude Code', `claude mcp add pulse -- ${full}`), copy('Other apps', JSON.stringify({mcpServers: {pulse: {command: m.command, args: m.args}}}))),
+    el('p', {class: 'soft small', style: 'margin:1rem 0 0'}, 'What the AI looks up is sent to Anthropic or OpenAI as part of your chat. That includes your sleep, heart, gym and body numbers when you ask about them.'));
 }

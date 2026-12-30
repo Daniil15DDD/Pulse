@@ -1,7 +1,7 @@
 'use strict';
 /* Pictures. All of them were rendered for Pulse, nothing is loaded from the internet. */
 /* Film grain per picture. Bright ones need less, because it shows more there. The rest use the amount in style.css. */
-const GRAIN = {'active-4b': .14, 'active-5b': .11, history: .17, 'home-day-good': .09, 'home-day-low': .11, 'home-day-ok': .09, 'home-evening-good': .09, 'home-evening-ok': .11, 'home-morning-good': .11, 'home-morning-low': .13, 'home-morning-ok': .11, 'home-night-good': .1, 'home-night-low': .19, 'home-night-ok': .12, ranges: .19, 'ready-3a': .18, 'ready-4a': .14, 'ready-4b': .16, 'ready-5a': .11, 'ready-5b': .13, 'sleep-3a': .16, 'sleep-4a': .12, 'sleep-4b': .13, 'sleep-5a': .1, 'sleep-5b': .1, trends: .16};
+const GRAIN = {'active-4b': .14, 'active-5b': .11, history: .17, 'home-day-good': .09, 'home-day-low': .11, 'home-day-ok': .09, 'home-dusk-good': .11, 'home-dusk-ok': .13, 'home-evening-good': .09, 'home-evening-ok': .11, 'home-morning-good': .11, 'home-morning-low': .13, 'home-morning-ok': .11, 'home-night-good': .1, 'home-night-low': .19, 'home-night-ok': .12, ranges: .19, 'ready-3a': .18, 'ready-4a': .14, 'ready-4b': .16, 'ready-5a': .11, 'ready-5b': .13, 'sleep-3a': .16, 'sleep-4a': .12, 'sleep-4b': .13, 'sleep-5a': .1, 'sleep-5b': .1, trends: .16};
 const grain = (box, name) => { GRAIN[name] ? box.style.setProperty('--grain', GRAIN[name]) : box.style.removeProperty('--grain'); return box; };
 const scene = (name, ...kids) => {
   const pic = livePic, art = el('div', {class: 'art', 'aria-hidden': 'true'}, pic(name)), box = el('div', {class: 'scene', 'data-art': name}, art, ...kids);
@@ -26,7 +26,6 @@ const rank = (k, v) => { if (k.endsWith('_score')) { v = Math.round(v); return v
 const shotFor = (kind, k, v, d = day) => kind + '-' + (v == null ? 3 : rank(k, v)) + 'ab'[Math.round(noon(d) / DAY) % 2];
 const SHOT = {sleep_score: 'sleep', readiness_score: 'ready', activity_score: 'active'};
 /* Home and the Assistant follow the clock, and the weather in the picture follows how you are doing */
-const partOfDay = (h = new Date().getHours()) => h < 5 || h >= 21 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'day' : 'evening';
 const moodOf = t => t.state === 'wait' ? 'ok' : t.state === 'off' || t.state === 'easy' ? 'low' : t.state === 'go' || t.value('readiness_score') >= 85 ? 'good' : 'ok';
 const homeArt = t => `home-${partOfDay()}-${moodOf(t)}`;
 /* Keep the picture in step with the clock while the page stays open */
@@ -36,4 +35,4 @@ const words2 = (text, step = 38, from = 0) => calm() ? [text] : String(text).spl
 /* Top of a page: the picture, the one number that matters and a plain line about it */
 const banner = (art, value, unit, line, ...more) => scene(art, el('div', {class: 'over'}, value == null ? null : el('strong', {class: 'huge'}, value, unit ? el('small', {}, ' ' + unit) : null), line ? el('p', {class: value == null ? 'say' : ''}, line) : null, ...more));
 /* A card with a picture on top, for a place to go next */
-const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, grain(el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp?v=3`, alt: '', decoding: 'async', draggable: 'false'})), art), el('strong', {}, title), el('span', {}, line));
+const picture = (art, title, line, href, onclick) => el('a', {class: 'picture', href, onclick}, grain(el('span', {class: 'shot'}, el('img', {src: `art/${art}.webp?v=4`, alt: '', decoding: 'async', draggable: 'false'})), art), el('strong', {}, title), el('span', {}, line));

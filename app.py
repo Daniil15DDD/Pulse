@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import ai
 import gym
+import pulse_mcp
+import renpho
 
 PORT = 8765  # must match the redirect URI registered with Oura
 OLD_PORT = 8080  # Pulse used this one until December 2026
@@ -36,7 +38,7 @@ RUN_KEY, RUN_NAME = r"Software\Microsoft\Windows\CurrentVersion\Run", "PulseForO
 def build():
     """A short fingerprint of this version, so a newer copy can take over from an older one."""
     h = hashlib.sha256()
-    for f in [Path(__file__).resolve(), Path(gym.__file__).resolve(), Path(ai.__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
+    for f in [Path(__file__).resolve(), Path(gym.__file__).resolve(), Path(ai.__file__).resolve(), Path(renpho.__file__).resolve(), Path(pulse_mcp.__file__).resolve(), *sorted(p for p in WEB.rglob("*") if p.is_file())]:
         h.update(f.name.encode() + f.read_bytes())
     return h.hexdigest()[:12]
 
@@ -87,11 +89,11 @@ def make_mac_app(folder=None):
         res.mkdir(parents=True)
         run.parent.mkdir()
         shutil.copytree(WEB, res / "pulse/web")
-        for f in ("app.py", "gym.py", "ai.py", "demo.py", "LICENSE"):
+        for f in ("app.py", "gym.py", "ai.py", "renpho.py", "pulse_mcp.py", "demo.py", "LICENSE"):
             shutil.copy(me / f, res / "pulse" / f)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleName": "Pulse", "CFBundleDisplayName": "Pulse", "CFBundleIdentifier": name, "CFBundleExecutable": "Pulse",
-            "CFBundleIconFile": "Pulse", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.1.0", "CFBundleVersion": "1.1.0",
+            "CFBundleIconFile": "Pulse", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.2.0", "CFBundleVersion": "1.2.0",
             "LSMinimumSystemVersion": "11.0", "LSUIElement": True}))
         # The app starts Pulse in the background and ends, so opening it again simply shows the page.
         run.write_text(f"""#!/bin/sh
@@ -226,7 +228,19 @@ class Store:
 
     def drop_own(self, key):
         with self.open() as db:
-            return db.execute("DELETE FROM docs WHERE id=? AND type IN ('my_workout','my_tag')", (key,)).rowcount
+            return db.execute("DELETE FROM docs WHERE id=? AND type IN ('my_workout','my_tag','my_goal')", (key,)).rowcount
+
+    def weights(self, listed, unit):
+        """Body weight from openGym, with the days that only your Renpho scale or Oura knows about filled in."""
+        out = {}
+        for kind, key in (("my_weight", "kg"), ("my_body", "weight")):
+            out.update({d["day"]: {"day": d["day"], "w": round(d[key] * (2.20462 if unit == "lb" else 1), 1)} for d in self.docs(kind, "2000-01-01", "2100-01-01") if d.get(key)})
+        out.update({x["day"]: x for x in listed})
+        return [out[d] for d in sorted(out)]
+
+    def wipe(self, kind):
+        with self.open() as db:
+            db.execute("DELETE FROM docs WHERE type=?", (kind,))
 
     def hr(self, start, end):
         """Every reading for short ranges, averaged buckets for long ones."""
@@ -428,6 +442,12 @@ class Syncer(threading.Thread):
             except OuraError as e:
                 if e.code not in (401, 403, 404):
                     raise
+        # Oura only gives your current weight, so note it down each time it changes. A scale reaches Oura through Apple Health or Health Connect.
+        kg, seen = (self.s.get("person") or {}).get("weight"), self.s.get("weight_seen")
+        if isinstance(kg, (int, float)) and 20 < kg < 400 and kg != seen:
+            if seen is not None:  # the very first one may be years old
+                self.db.put_docs("my_weight", [{"id": today.isoformat(), "day": today.isoformat(), "kg": kg}])
+            self.s.update(weight_seen=kg)
         self.s.update(last_sync=time.time())
         self.backfill(today)
 
@@ -543,6 +563,28 @@ def own_item(d):
     raise Refused("Unknown kind")
 
 
+def own_goal(d):
+    """Check a gym goal: something to do each week, a weight to lift or a body weight to reach."""
+    kind, key = d.get("kind"), str(d.get("id") or "")
+    most = {"workouts": 14, "sets": 400, "volume": 1_000_000, "lift": 2000, "weight": 1000}.get(kind)
+    if not most:
+        raise Refused("Unknown kind of goal")
+    v = round(float(d["target"]), 1)
+    if not 0 < v <= most:
+        raise Refused(f"Enter a number from 1 to {most}")
+    out = {"id": key if re.fullmatch(r"goal-[0-9a-f]{16}", key) else "goal-" + secrets.token_hex(8), "kind": kind, "target": v,
+           "day": date.fromisoformat(str(d["day"])).isoformat() if d.get("day") else date.today().isoformat(), "by": date.fromisoformat(str(d["by"])).isoformat() if d.get("by") else None}
+    if kind == "lift":
+        out.update(lift=str(d["lift"])[:120], name=" ".join(str(d["name"]).split())[:80], reps=int(d["reps"]))
+        if not 1 <= out["reps"] <= 50:
+            raise Refused("Reps must be from 1 to 50")
+    if kind in ("lift", "weight") and d.get("start") is not None:
+        out["start"] = round(float(d["start"]), 1)
+        if not 0 <= out["start"] <= most:
+            raise Refused("Check the numbers")
+    return out
+
+
 class App(BaseHTTPRequestHandler):
     settings = store = oura = syncer = None
     demo = False
@@ -614,7 +656,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"build": self.build, "demo": self.demo, "has_keys": bool(s.get("client_id")), "connected": self.demo or bool(s.get("access_token")),
                                "local": self.local(), "busy": self.syncer.busy, "note": self.syncer.note, "error": self.syncer.error,
                                "missing": self.syncer.missing, "last_sync": s.get("last_sync"), "history_done": self.demo or s.get("history_done", False),
-                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "gym": self.gym.status(), "ai": self.ai.status(), "need": self.store.sleep_need(), "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
+                               "ring": rings[-1] if rings else None, "redirect": REDIRECT, "gym": self.gym.status(), "renpho": self.renpho.status(), "ai": self.ai.status(), "need": self.store.sleep_need(), "my_need": s.get("need"), "mcp": self.mcp() if self.local() else None, "startup": bool(startup_command()) if WINDOWS and self.local() else None, "age": person.get("age"), "sex": person.get("biological_sex"), **self.store.span()})
         if path == "/api/hr":
             return self.reply(self.store.hr(int(float(q["from"])), int(float(q["to"]))))
         if path == "/api/docs":
@@ -623,7 +665,13 @@ class App(BaseHTTPRequestHandler):
         if path == "/api/daily":
             return self.reply(daily(self.store, date.fromisoformat(q["from"]).isoformat(), date.fromisoformat(q["to"]).isoformat()))
         if path == "/api/gym":
-            return self.reply({**self.gym.status(), **(self.gym.data() if self.gym.on else {})})
+            g = self.gym.data() if self.gym.on else {}
+            if g:
+                g = {**g, "weight": self.store.weights(g["weight"], g["unit"]), "targets": sorted(self.store.docs("my_goal", "2000-01-01", "2100-01-01"), key=lambda x: (x["day"], x["id"]))}
+            return self.reply({**self.gym.status(), **g})
+        if path == "/api/body":
+            lb = self.gym.on and self.gym.data()["unit"] == "lb"
+            return self.reply({"unit": "lb" if lb else "kg", "rows": [{**d, "weight": round(d["weight"] * 2.20462, 1)} if lb and d.get("weight") else d for d in self.store.docs("my_body", "2000-01-01", "2100-01-01")]})
         if path == "/api/export":
             return self.export(q)
         if path == "/connect":
@@ -640,6 +688,12 @@ class App(BaseHTTPRequestHandler):
             return self.reply(f.read_bytes(), kinds[f.suffix], **keep)
         self.reply({"error": "Not found"}, code=404)
 
+    @staticmethod
+    def mcp():
+        """What the settings page needs to connect Claude or ChatGPT to this Pulse."""
+        exe, args = pulse_mcp.command()
+        return {"claude": pulse_mcp.in_claude(), "found": bool(pulse_mcp.claude_files()), "command": exe, "args": args}
+
     def export(self, q):
         out = io.StringIO()
         w = csv.writer(out)
@@ -655,6 +709,10 @@ class App(BaseHTTPRequestHandler):
             for g in self.gym.data()["workouts"] if self.gym.on else ():
                 for e in g["exercises"]:
                     w.writerows([g["day"], safe(g["name"]), safe(e["name"]), i + 1, x["w"] or "", x["r"] or "", x["t"], "yes" if x.get("warm") else ""] for i, x in enumerate(e["sets"]))
+        elif q.get("what") == "body":
+            cols = ("day",) + renpho.FIELDS + renpho.MORE
+            w.writerow(cols)
+            w.writerows([d.get(c, "") for c in cols] for d in self.store.docs("my_body", "2000-01-01", "2100-01-01"))
         elif q.get("what") == "log":
             safe = lambda v: "'" + v if v[:1] in "=+-@" else v  # stops a spreadsheet from running a note as a formula
             w.writerow(["day", "type", "name", "start", "end", "effort", "note", "added in"])
@@ -669,7 +727,7 @@ class App(BaseHTTPRequestHandler):
             cols = ["day"] + sorted({k for r in rows for k in r} - {"day"})
             w.writerow(cols)
             w.writerows([[r.get(c, "") for c in cols] for r in rows])
-        name = {"heart": "heart-rate.csv", "log": "activities-and-tags.csv", "gym": "gym-sets.csv"}.get(q.get("what"), "daily.csv")
+        name = {"heart": "heart-rate.csv", "log": "activities-and-tags.csv", "gym": "gym-sets.csv", "body": "body-composition.csv"}.get(q.get("what"), "daily.csv")
         self.reply(out.getvalue(), "text/csv; charset=utf-8", Content_Disposition=f'attachment; filename="{name}"')
 
     def connect(self):
@@ -745,6 +803,7 @@ class App(BaseHTTPRequestHandler):
         if self.path == "/api/sync":
             self.syncer.wake.set()
             self.gym.wake.set()
+            self.renpho.wake.set()
             return self.reply({"ok": True})
         if self.path == "/api/ask":
             return self.ask(body)
@@ -774,6 +833,23 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": str(e) if isinstance(e, Refused) else "Check the date, time and length"}, code=400)
             self.store.put_own(d)
             return self.reply(d)
+        if self.path == "/api/need":
+            # Kept here as well as in the browser, so your phone and the AI use the same number.
+            try:
+                v = json.loads(body)["need"]
+                if v is not None and not 4 <= float(v) <= 12:
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                return self.reply({"error": "Enter 4 to 12 hours"}, code=400)
+            self.settings.update(need=None if v is None else float(v))
+            return self.reply({"ok": True})
+        if self.path == "/api/goal":
+            try:
+                d = own_goal(json.loads(body))
+            except (ValueError, KeyError, TypeError, OverflowError, AttributeError) as e:
+                return self.reply({"error": str(e) if isinstance(e, Refused) else "Check the numbers"}, code=400)
+            self.store.put_docs("my_goal", [d])
+            return self.reply(d)
         if self.path == "/api/quit" and self.local():
             self.reply({"ok": True})
             threading.Thread(target=self.server.shutdown).start()
@@ -801,6 +877,28 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": str(e)}, code=400)
             except (ValueError, KeyError, TypeError, AttributeError):
                 return self.reply({"error": "Enter both the address and the token"}, code=400)
+            return self.reply({"ok": True})
+        if self.path == "/api/renpho":
+            try:
+                d, people = json.loads(body), []
+                if d.get("off"):
+                    self.renpho.disconnect(bool(d.get("wipe")))
+                elif d.get("pick"):
+                    self.renpho.choose(str(d["pick"]))
+                else:
+                    people = self.renpho.connect(str(d["email"]), str(d["password"]))
+            except renpho.RenphoError as e:
+                return self.reply({"error": str(e)}, code=400)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return self.reply({"error": "Enter both the email and the password"}, code=400)
+            return self.reply({"people": people})
+        if self.path == "/api/claude":
+            try:
+                pulse_mcp.set_claude(b"true" in body)
+            except pulse_mcp.Problem as e:
+                return self.reply({"error": str(e)}, code=400)
+            except OSError as e:
+                return self.reply({"error": f"This computer did not allow the change: {e.strerror or e}"}, code=400)
             return self.reply({"ok": True})
         if self.path == "/api/startup" and WINDOWS:
             on = b"true" in body
@@ -888,6 +986,7 @@ def main():
     App.syncer = Syncer(App.oura, App.store, App.settings)
     App.gym = gym.Gym(App.settings, folder, PORT, a.demo)
     App.ai = ai.AI(App.settings, PORT)
+    App.renpho = renpho.Renpho(App.settings, App.store, a.demo)
     try:
         server = Server(("127.0.0.1", PORT), App)
     except OSError:
@@ -895,6 +994,7 @@ def main():
     if not a.demo:
         App.syncer.start()
         App.gym.start()
+        App.renpho.start()
     print(f"Pulse is running at http://localhost:{PORT}\nKeep this window open. Press Ctrl+C to stop.")
     if WINDOWS and not a.demo and startup_command() not in (None, start_command()):
         set_startup(True)  # the folder was moved, so point Windows at the new place
